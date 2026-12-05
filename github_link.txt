@@ -1,0 +1,6 @@
+Student: Sultan Sakyp
+Team: Sultan Sakyp, Nurkin Aidar, Zhashkeyev Aikhan
+Project: Learning to Dispatch Rescued Food
+
+GitHub Repository URL: https://github.com/<your-username>/food-rescue-dispatch-rl
+(Replace <your-username> with your actual GitHub repository URL after pushing the three feature branches: feature/sultan-env-cpsat, feature/aidar-baselines-qlearning, feature/aikhan-dqn-eval.)
