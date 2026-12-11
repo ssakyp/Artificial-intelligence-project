@@ -7,88 +7,109 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <aside>
-    <div>
-      <h1>Food Rescue Command Center</h1>
-      <div class="subtitle">Pittsburgh FoodGo · Live Robot / Driver Arena</div>
-    </div>
+  <aside class="sidebar">
+    <header class="brand">
+      <h1>Food rescue dispatch</h1>
+      <p class="subtitle">One simulated day in Pittsburgh: a learned dispatch policy against always sending the nearest driver.</p>
+    </header>
 
-    <div class="control-grid">
-      <div>
-        <label>RL / Policy</label>
-        <select id="policy">
+    <form id="scenarioForm" class="scenario">
+      <h2>Scenario</h2>
+      <div class="field">
+        <label for="policy">Dispatch policy</label>
+        <select id="policy" name="policy">
           <option value="dqn" selected>Pair-Scoring DQN</option>
-          <option value="q_learning">Tabular Q-Learning</option>
-          <option value="fcfs">FCFS</option>
-          <option value="random">Random</option>
+          <option value="q_learning">Tabular Q-learning</option>
+          <option value="fcfs">First come, first served</option>
+          <option value="random">Random driver</option>
         </select>
       </div>
-      <div>
-        <label>View Mode</label>
-        <select id="viewMode">
-          <option value="split" selected>Split Arena</option>
-          <option value="single">Single Focus</option>
+      <div class="field-grid">
+        <div class="field">
+          <label for="orders">Orders</label>
+          <input id="orders" name="orders" type="number" value="100" min="10" max="500" step="1" required />
+        </div>
+        <div class="field">
+          <label for="drivers">Drivers</label>
+          <input id="drivers" name="drivers" type="number" value="20" min="3" max="50" step="1" required />
+        </div>
+      </div>
+      <div class="field">
+        <label for="regime">Demand pattern</label>
+        <select id="regime" name="regime">
+          <option value="mixed" selected>Mixed, with peaks</option>
+          <option value="quiet">Quiet, spread out</option>
+          <option value="busy">Busy rush</option>
         </select>
       </div>
-    </div>
 
-    <div class="control-grid">
-      <div><label>Orders</label><input id="orders" type="number" value="100" min="10" max="500" /></div>
-      <div><label>Drivers</label><input id="drivers" type="number" value="20" min="3" max="50" /></div>
-      <div><label>Top-k</label><input id="k" type="number" value="5" min="1" max="15" /></div>
-      <div><label>Seed</label><input id="seed" type="number" value="1002" /></div>
-      <div><label>Fresh Penalty</label><input id="fresh_penalty" type="number" value="-15" step="1" /></div>
-      <div><label>Reject Prob</label><input id="reject_prob" type="number" value="0.1" step="0.05" min="0" max="0.9" /></div>
-    </div>
+      <details class="advanced">
+        <summary>Advanced settings</summary>
+        <div class="field">
+          <label for="k">Drivers considered per order</label>
+          <input id="k" name="k" type="number" value="5" min="1" max="15" step="1" required aria-describedby="kHint" />
+          <p class="hint" id="kHint">How many nearby drivers the policy chooses between.</p>
+        </div>
+        <div class="field">
+          <label for="reject_prob">Chance a driver declines</label>
+          <input id="reject_prob" name="reject_prob" type="number" value="0.1" min="0" max="0.9" step="0.05" required aria-describedby="rejectHint" />
+          <p class="hint" id="rejectHint">From 0 to 0.9. A declined order goes back in the queue.</p>
+        </div>
+        <div class="field">
+          <label for="fresh_penalty">Spoiled fresh food penalty</label>
+          <input id="fresh_penalty" name="fresh_penalty" type="number" value="-15" step="1" required aria-describedby="penaltyHint" />
+          <p class="hint" id="penaltyHint">Reward lost each time fresh food spoils.</p>
+        </div>
+        <div class="field">
+          <label for="seed">Random seed</label>
+          <input id="seed" name="seed" type="number" value="1002" step="1" required aria-describedby="seedHint" />
+          <p class="hint" id="seedHint">The same seed gives the same orders and drivers.</p>
+        </div>
+      </details>
 
-    <div class="control-grid">
-      <div>
-        <label>Regime</label>
-        <select id="regime">
-          <option value="mixed" selected>Mixed Peaks</option>
-          <option value="quiet">Quiet Uniform</option>
-          <option value="busy">Busy Rush</option>
-        </select>
-      </div>
-      <div style="display:flex;align-items:flex-end;">
-        <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
-          <input id="showSpoiled" type="checkbox" checked style="width:auto;" /> Keep Spoiled ✕
-        </label>
-      </div>
-    </div>
+      <button id="runButton" type="submit" class="primary run-button">Run simulation</button>
+      <p id="runNote" class="run-note" hidden>Settings changed. Run the simulation to update the maps.</p>
+      <p id="runError" class="run-error" role="alert" hidden></p>
+    </form>
 
-    <button id="runBtn">Run Simulation</button>
+    <section class="results" aria-labelledby="resultsHeading">
+      <h2 id="resultsHeading">End-of-day results</h2>
+      <p id="verdict" class="verdict" aria-live="polite">Running the first simulation…</p>
+      <table id="comparison" class="comparison">
+        <thead>
+          <tr>
+            <th scope="col"><span class="visually-hidden">Measure</span></th>
+            <th scope="col"><span class="swatch-line policy" aria-hidden="true"></span><span data-policy-heading>Policy</span></th>
+            <th scope="col"><span class="swatch-line baseline" aria-hidden="true"></span>Nearest driver</th>
+            <th scope="col">Difference</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
 
-    <div class="metric-card" id="selectedMetrics">
-      <h3>Selected Policy <span style="color:var(--terra)">●</span></h3>
-      <div class="metric-row"><span>Fresh On-Time</span><strong>-</strong></div>
-      <div class="metric-row"><span>Food Wasted</span><strong>-</strong></div>
-      <div class="metric-row"><span>Avg Delivery</span><strong>-</strong></div>
-      <div class="metric-row"><span>Km / Unit</span><strong>-</strong></div>
-    </div>
-
-    <div class="metric-card" id="baselineMetrics">
-      <h3>Nearest Driver <span style="color:var(--navy)">●</span></h3>
-      <div class="metric-row"><span>Fresh On-Time</span><strong>-</strong></div>
-      <div class="metric-row"><span>Food Wasted</span><strong>-</strong></div>
-      <div class="metric-row"><span>Avg Delivery</span><strong>-</strong></div>
-      <div class="metric-row"><span>Km / Unit</span><strong>-</strong></div>
-    </div>
-
-    <div class="feed-box">
-      <h3>Live Policy Decisions</h3>
-      <div id="decisionFeed"></div>
-    </div>
+    <section class="decisions" aria-labelledby="decisionsHeading">
+      <h2 id="decisionsHeading">Policy decisions</h2>
+      <p class="hint">Select one to find the order on both maps.</p>
+      <p id="decisionEmpty" class="empty">No decisions yet. They appear here as orders come in.</p>
+      <ol id="decisionFeed" class="decision-feed"></ol>
+    </section>
   </aside>
 
-  <main>
-    <div class="topbar">
-      <div class="playback">
-        <button id="playBtn" class="secondary">Pause</button>
-        <button id="resetBtn" class="ghost">08:00</button>
-        <span class="clock" id="clock">08:00</span>
-        <input id="scrubber" type="range" min="480" max="1080" value="480" style="width: 210px;" />
-        <select id="speed" style="width: 96px;">
+  <main class="workspace">
+    <div class="playback" role="group" aria-label="Playback">
+      <button id="playButton" type="button" class="primary play-button">Pause</button>
+      <button id="restartButton" type="button" class="quiet">Restart day</button>
+      <output id="clock" class="clock" for="scrubber">08:00</output>
+      <div class="timeline">
+        <input id="scrubber" type="range" min="480" max="1080" step="1" value="480" aria-label="Time of day" />
+        <div class="hour-marks" aria-hidden="true">
+          <span>08:00</span><span>10:00</span><span>12:00</span><span>14:00</span><span>16:00</span><span>18:00</span>
+        </div>
+      </div>
+      <label class="speed">
+        Speed
+        <select id="speed" title="Simulated minutes per real second">
           <option value="0.5">0.5 min/s</option>
           <option value="1">1 min/s</option>
           <option value="2" selected>2 min/s</option>
@@ -96,38 +117,68 @@
           <option value="10">10 min/s</option>
           <option value="20">20 min/s</option>
         </select>
-        <span class="route-status" id="routeStatus"></span>
+      </label>
+      <div class="view-toggles">
+        <label class="toggle"><input id="compareToggle" type="checkbox" checked /> Compare with nearest driver</label>
+        <label class="toggle"><input id="spoiledToggle" type="checkbox" checked /> Keep spoiled orders on the map</label>
       </div>
-      <div class="legend">
-        <span><span class="dot" style="background:#2a9d8f"></span>Idle Robot</span>
-        <span><span class="dot" style="background:#d97706"></span>To Pickup</span>
-        <span><span class="dot" style="background:#14281d"></span>Delivering</span>
-        <span><span class="sq" style="background:#e76f51"></span>Fresh</span>
-        <span><span class="sq" style="background:#64748b"></span>Non-Fresh</span>
-        <span style="color:#dc2626;font-weight:700;">✕ Spoiled</span>
-      </div>
+      <span id="routeStatus" class="route-status" aria-live="polite"></span>
     </div>
 
-    <div class="arena" id="arena">
-      <div class="map-card" id="leftCard">
-        <div class="map-head">
-          <span class="map-title" id="leftTitle">Pair-Scoring DQN</span>
-          <div class="live-pills" id="leftPills"></div>
+    <div id="arena" class="arena">
+      <section class="map-card" aria-labelledby="policyTitle">
+        <header class="map-head">
+          <h2 id="policyTitle" class="map-title"><span class="swatch-line policy" aria-hidden="true"></span><span id="policyTitleText">Pair-Scoring DQN</span></h2>
+          <ul class="live-stats" id="policyStats" aria-label="Right now, with this policy">
+            <li class="stat good">Fresh delivered <strong data-stat="freshDelivered">0</strong></li>
+            <li class="stat bad">Fresh spoiled <strong data-stat="freshSpoiled">0</strong></li>
+            <li class="stat">Drivers busy <strong data-stat="busyDrivers">0</strong></li>
+            <li class="stat">Waiting <strong data-stat="waiting">0</strong></li>
+          </ul>
+        </header>
+        <div class="canvas-wrap">
+          <canvas id="canvasPolicy" role="img" aria-label="Map of drivers and orders under the selected policy"></canvas>
+          <div class="map-attrib"></div>
         </div>
-        <div class="canvas-wrap"><canvas id="canvasLeft"></canvas><div class="map-attrib"></div></div>
-      </div>
+      </section>
 
-      <div class="map-card" id="rightCard">
-        <div class="map-head">
-          <span class="map-title">Nearest Driver (Greedy Baseline)</span>
-          <div class="live-pills" id="rightPills"></div>
+      <section class="map-card" id="baselineCard" aria-labelledby="baselineTitle">
+        <header class="map-head">
+          <h2 id="baselineTitle" class="map-title"><span class="swatch-line baseline" aria-hidden="true"></span>Nearest driver (baseline)</h2>
+          <ul class="live-stats" id="baselineStats" aria-label="Right now, with the nearest driver">
+            <li class="stat good">Fresh delivered <strong data-stat="freshDelivered">0</strong></li>
+            <li class="stat bad">Fresh spoiled <strong data-stat="freshSpoiled">0</strong></li>
+            <li class="stat">Drivers busy <strong data-stat="busyDrivers">0</strong></li>
+            <li class="stat">Waiting <strong data-stat="waiting">0</strong></li>
+          </ul>
+        </header>
+        <div class="canvas-wrap">
+          <canvas id="canvasBaseline" role="img" aria-label="Map of drivers and orders when the nearest driver is always sent"></canvas>
+          <div class="map-attrib"></div>
         </div>
-        <div class="canvas-wrap"><canvas id="canvasRight"></canvas><div class="map-attrib"></div></div>
-      </div>
+      </section>
     </div>
+
+    <footer class="map-key">
+      <div class="key-group">
+        <span class="key-title">Drivers</span>
+        <span class="key-item"><span class="swatch-dot idle" aria-hidden="true"></span>Idle</span>
+        <span class="key-item"><span class="swatch-arrow to-pickup" aria-hidden="true">➤</span>Driving to pickup</span>
+        <span class="key-item"><span class="swatch-arrow delivering" aria-hidden="true">➤</span>Delivering</span>
+      </div>
+      <div class="key-group">
+        <span class="key-title">Orders</span>
+        <span class="key-item"><span class="swatch-square fresh with-ring" aria-hidden="true"></span>Fresh, ring shows time left</span>
+        <span class="key-item"><span class="swatch-square other" aria-hidden="true"></span>Shelf-stable</span>
+        <span class="key-item"><span class="swatch-ring held" aria-hidden="true"></span>Held back</span>
+        <span class="key-item"><span class="swatch-square delivered" aria-hidden="true"></span>Delivered</span>
+        <span class="key-item"><span class="swatch-cross" aria-hidden="true">✕</span>Fresh, spoiled</span>
+      </div>
+      <p class="shortcuts">Space plays or pauses. Arrow keys move 5 minutes, or 30 with Shift.</p>
+    </footer>
   </main>
 
-  <div class="tooltip" id="tooltip"></div>
+  <div class="tooltip" id="tooltip" hidden></div>
 
   <script type="module" src="js/main.js"></script>
 </body>
