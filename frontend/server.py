@@ -10,7 +10,9 @@ from __future__ import annotations
 import json
 import os
 import sys
+from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any, Dict, List
 from urllib.parse import parse_qs, urlparse
 
@@ -24,9 +26,13 @@ from agents.q_learning import TabularQLearningAgent
 from baselines.heuristics import get_baseline_policy
 from env.data_loader import resource_path
 from env.food_rescue_env import FoodRescueEnv
+from frontend.road_routes import RoadRouter, RoutingUnavailableError, parse_trips
 
 
 _MODEL_CACHE: Dict[str, Any] = {}
+ROUTES_ENDPOINT = "/api/routes"
+ROUTE_CACHE_PATH = Path(ROOT_DIR) / ".cache" / "road_routes.json"
+_ROAD_ROUTER = RoadRouter(ROUTE_CACHE_PATH)
 
 
 def _get_policy(name: str, seed: int):
@@ -265,6 +271,31 @@ class DispatchHandler(SimpleHTTPRequestHandler):
             return
 
         super().do_GET()
+
+    def do_POST(self):
+        if urlparse(self.path).path != ROUTES_ENDPOINT:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Unknown endpoint"})
+            return
+        try:
+            request_body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+            trips = parse_trips(request_body["trips"])
+        except (KeyError, TypeError, ValueError) as error:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+            return
+        try:
+            routes = _ROAD_ROUTER.get_trip_routes(trips)
+        except RoutingUnavailableError as error:
+            self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(error)})
+            return
+        self._send_json(HTTPStatus.OK, {"routes": routes})
+
+    def _send_json(self, status: HTTPStatus, body: Dict[str, object]) -> None:
+        payload = json.dumps(body).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
 
 
 def main() -> None:

@@ -87,6 +87,7 @@
       background: rgba(255, 255, 255, 0.8); color: #475569; border-top-left-radius: 4px;
     }
     .map-attrib a { color: inherit; }
+    .route-status { font-size: 11.5px; color: var(--muted); }
     .tooltip {
       position: fixed; pointer-events: none; background: rgba(20, 40, 29, 0.94); color: #fff;
       padding: 6px 9px; border-radius: 6px; font-size: 11.5px; display: none; z-index: 50;
@@ -182,6 +183,7 @@
           <option value="1.2">8x</option>
           <option value="2.5">15x</option>
         </select>
+        <span class="route-status" id="routeStatus"></span>
       </div>
       <div class="legend">
         <span><span class="dot" style="background:#2a9d8f"></span>Idle Robot</span>
@@ -292,6 +294,7 @@
       playing = true;
       playBtn.textContent = "Pause";
       resizeAll();
+      void loadRoadRoutes();
     }
 
     const TILE_SIZE = 256;
@@ -370,6 +373,130 @@
 
     function isTileReady(tile) {
       return tile.complete && tile.naturalWidth > 0;
+    }
+
+    const DEGREES_TO_RADIANS = Math.PI / 180;
+    const MIN_HEADING_DISTANCE_PX = 1;
+    const ROUTES_ENDPOINT = "/api/routes";
+    const TripLeg = Object.freeze({ ToPickup: "to_pickup", ToDropoff: "to_dropoff" });
+    const RouteStatus = Object.freeze({
+      Loading: "Loading road routes…",
+      Ready: "Following real roads",
+      Failed: "Roads unavailable, straight lines",
+    });
+
+    const routeStatusElement = document.getElementById("routeStatus");
+    let roadPathsBySide = { left: new Map(), right: new Map() };
+    let routeRequestId = 0;
+
+    async function loadRoadRoutes() {
+      const requestId = ++routeRequestId;
+      roadPathsBySide = { left: new Map(), right: new Map() };
+      showRouteStatus(RouteStatus.Loading);
+      try {
+        const [selectedPaths, baselinePaths] = await Promise.all([
+          fetchRoadPaths(selectedData.trips),
+          fetchRoadPaths(baselineData.trips),
+        ]);
+        if (requestId !== routeRequestId) return;
+        roadPathsBySide = { left: selectedPaths, right: baselinePaths };
+        showRouteStatus(RouteStatus.Ready);
+      } catch (error) {
+        if (requestId === routeRequestId) showRouteFailure(error);
+      }
+    }
+
+    async function fetchRoadPaths(trips) {
+      const response = await fetch(ROUTES_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ trips }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? response.statusText);
+      return new Map(
+        trips
+          .filter((trip) => body.routes[trip.order_id])
+          .map((trip) => [trip.order_id, buildTripPaths(trip, body.routes[trip.order_id])]),
+      );
+    }
+
+    function buildTripPaths(trip, roadRoute) {
+      return {
+        [TripLeg.ToPickup]: buildRoadPath(trip, { leg: TripLeg.ToPickup, roadPoints: roadRoute.to_pickup }),
+        [TripLeg.ToDropoff]: buildRoadPath(trip, { leg: TripLeg.ToDropoff, roadPoints: roadRoute.to_dropoff }),
+      };
+    }
+
+    function showRouteStatus(status) {
+      routeStatusElement.textContent = status;
+      routeStatusElement.title = "";
+    }
+
+    function showRouteFailure(error) {
+      routeStatusElement.textContent = RouteStatus.Failed;
+      routeStatusElement.title = error instanceof Error ? error.message : String(error);
+    }
+
+    function getLegPath(sideKey, { trip, leg }) {
+      return roadPathsBySide[sideKey].get(trip.order_id)?.[leg] ?? buildPath(getLegEndpoints(trip, leg));
+    }
+
+    function getLegEndpoints(trip, leg) {
+      return leg === TripLeg.ToPickup
+        ? [{ lat: trip.s_lat, lon: trip.s_lon }, { lat: trip.p_lat, lon: trip.p_lon }]
+        : [{ lat: trip.p_lat, lon: trip.p_lon }, { lat: trip.d_lat, lon: trip.d_lon }];
+    }
+
+    function buildRoadPath(trip, { leg, roadPoints }) {
+      const [origin, destination] = getLegEndpoints(trip, leg);
+      return buildPath([origin, ...roadPoints.map(([lat, lon]) => ({ lat, lon })), destination]);
+    }
+
+    function buildPath(points) {
+      const segmentLengths = points.slice(1).map((point, index) => measureDistance(points[index], point));
+      let runningLength = 0;
+      const cumulativeLengths = [0, ...segmentLengths.map((length) => (runningLength += length))];
+      return { points, cumulativeLengths, totalLength: runningLength };
+    }
+
+    function measureDistance(from, to) {
+      const meanLatitude = (from.lat + to.lat) / 2 * DEGREES_TO_RADIANS;
+      return Math.hypot((to.lon - from.lon) * Math.cos(meanLatitude), to.lat - from.lat);
+    }
+
+    function locateOnPath(path, progress) {
+      const targetLength = Math.min(1, Math.max(0, progress)) * path.totalLength;
+      const segmentIndex = Math.max(0, path.cumulativeLengths.findIndex((length) => length >= targetLength) - 1);
+      const segmentStart = path.points[segmentIndex];
+      const segmentEnd = path.points[segmentIndex + 1];
+      const segmentLength = path.cumulativeLengths[segmentIndex + 1] - path.cumulativeLengths[segmentIndex];
+      const segmentFraction = segmentLength > 0 ? (targetLength - path.cumulativeLengths[segmentIndex]) / segmentLength : 0;
+      return {
+        segmentIndex,
+        point: {
+          lat: segmentStart.lat + segmentFraction * (segmentEnd.lat - segmentStart.lat),
+          lon: segmentStart.lon + segmentFraction * (segmentEnd.lon - segmentStart.lon),
+        },
+      };
+    }
+
+    function listRemainingPoints(path, position) {
+      return [position.point, ...path.points.slice(position.segmentIndex + 1)];
+    }
+
+    function measureHeading(screenPoints) {
+      const [fromX, fromY] = screenPoints[0];
+      const [towardX, towardY] =
+        screenPoints.find(([x, y]) => Math.hypot(x - fromX, y - fromY) > MIN_HEADING_DISTANCE_PX) ??
+        screenPoints[screenPoints.length - 1];
+      return Math.atan2(towardY - fromY, towardX - fromX);
+    }
+
+    function strokePolyline(ctx, screenPoints) {
+      ctx.beginPath();
+      screenPoints.forEach(([x, y], index) => (index === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.stroke();
     }
 
     function drawMapBackground(ctx, view) {
@@ -466,20 +593,20 @@
 
         const dTrips = data.trips.filter(t => t.driver_id === d.id && t.start_time <= simTime);
         let activeTrip = null;
+        let activePath = null;
+        let legProgress = 0;
         if (dTrips.length > 0) {
           const last = dTrips[dTrips.length - 1];
           if (simTime < last.pickup_time) {
-            const u = (simTime - last.start_time) / Math.max(1, last.pickup_time - last.start_time);
-            lat = last.s_lat + u * (last.p_lat - last.s_lat);
-            lon = last.s_lon + u * (last.p_lon - last.s_lon);
             state = "pickup";
             activeTrip = last;
+            activePath = getLegPath(sideKey, { trip: last, leg: TripLeg.ToPickup });
+            legProgress = (simTime - last.start_time) / Math.max(1, last.pickup_time - last.start_time);
           } else if (simTime < last.end_time) {
-            const u = (simTime - last.pickup_time) / Math.max(1, last.end_time - last.pickup_time);
-            lat = last.p_lat + u * (last.d_lat - last.p_lat);
-            lon = last.p_lon + u * (last.d_lon - last.p_lon);
             state = "delivering";
             activeTrip = last;
+            activePath = getLegPath(sideKey, { trip: last, leg: TripLeg.ToDropoff });
+            legProgress = (simTime - last.pickup_time) / Math.max(1, last.end_time - last.pickup_time);
           } else {
             lat = last.d_lat;
             lon = last.d_lon;
@@ -487,15 +614,17 @@
         }
         if (state === "pickup" || state === "delivering") activeRobots++;
 
+        const pathPosition = activePath ? locateOnPath(activePath, legProgress) : null;
+        if (pathPosition) ({ lat, lon } = pathPosition.point);
+
         const [x, y] = projectToScreen(view, { lat, lon });
-        if (activeTrip) {
-          const tLat = state === "pickup" ? activeTrip.p_lat : activeTrip.d_lat;
-          const tLon = state === "pickup" ? activeTrip.p_lon : activeTrip.d_lon;
-          const [tx, ty] = projectToScreen(view, { lat: tLat, lon: tLon });
-          angle = Math.atan2(ty - y, tx - x);
+        if (pathPosition) {
+          const remainingScreenPoints = listRemainingPoints(activePath, pathPosition)
+            .map((point) => projectToScreen(view, point));
+          angle = measureHeading(remainingScreenPoints);
           ctx.strokeStyle = state === "pickup" ? "#d97706" : "#14281d";
           ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke();
+          strokePolyline(ctx, remainingScreenPoints);
         }
 
         // Directional robot/vehicle marker
