@@ -10,7 +10,7 @@ export const TILE_ATTRIBUTION =
 
 const tileCache = new Map();
 
-export function fitMapView(bounds, size) {
+export function measureWorldBounds(bounds) {
   const [westX, northY] = toWorldPixels({
     lat: bounds.maxLat,
     lon: bounds.minLon,
@@ -19,6 +19,11 @@ export function fitMapView(bounds, size) {
     lat: bounds.minLat,
     lon: bounds.maxLon,
   });
+  return { westX, eastX, northY, southY };
+}
+
+export function fitMapView(bounds, size) {
+  const { westX, eastX, northY, southY } = measureWorldBounds(bounds);
   const scale = Math.min(
     (size.w - 2 * MAP_PADDING) / Math.max(eastX - westX, Number.EPSILON),
     (size.h - 2 * MAP_PADDING) / Math.max(southY - northY, Number.EPSILON),

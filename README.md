@@ -53,7 +53,7 @@ In the sidebar you choose the policy, how many orders and drivers to simulate, a
 
 The address bar always holds the settings of the run on screen, so a bookmark or a copied address reopens the same scenario. **Copy link** also adds the current time (for example `&at=12:40`), and opening that link pauses at that moment. Links point at your own server (`127.0.0.1`), so whoever opens one needs the project running on their machine.
 
-The chart under the results counts fresh orders delivered through the day for both policies, so you can see when one pulls ahead. Hover over it to compare any minute, and click to jump playback there. Hover over or click a marker to see its details. The same driver or order lights up on both maps. Space plays and pauses, and the arrow keys jump 5 minutes (30 with Shift). Playback stops at 18:00.
+The chart under the results counts fresh orders delivered through the day for both policies, so you can see when one pulls ahead. Hover over it to compare any minute, and click to jump playback there. Hover over or click a marker to see its details. The same driver or order lights up on both maps. Space plays and pauses, and the arrow keys jump 5 minutes (30 with Shift). Scroll over a map to zoom and drag to pan; both maps move together. The buttons in the corner, or `+`, `-` and `0`, zoom in, zoom out and fit the whole area again. Playback stops at 18:00.
 
 The first run needs internet access; after that the page works offline. The browser only talks to `server.py`. The server fetches map tiles from OpenStreetMap and road routes from the public OSRM service, and keeps both under `.cache/` (`tiles/` and `road_routes.json`). The Barlow fonts ship with the repo in `frontend/fonts/`. The first time a scenario runs, its routes take a while to download (about half a minute for 100 orders), and a loader covers the maps until every trip follows real roads. After that the scenario loads from the cache almost at once. If the routes can't be loaded, the loader says whether the server or the routing service is unreachable and offers **Try again**, which resumes where the download stopped, or **Play with straight lines**.
 
@@ -79,6 +79,7 @@ There is no build step and no Node.js. `server.py` serves the files below as the
 | `frontend/js/render-panel.js` | Works out where every order and driver is at the current minute and draws one map |
 | `frontend/js/markers.js` | Draws what surrounds the icons: driver teardrops, countdown rings, labels |
 | `frontend/js/icons.js` | Loads the SVG icons and caches them at the screen's pixel ratio |
+| `frontend/js/map-camera.js`, `map-gestures.js` | The shared zoom and pan, and the scroll, drag, double-click and button handling |
 | `frontend/js/map-view.js` | Map projection, and drawing the muted map tiles |
 | `frontend/js/road-paths.js`, `road-routes.js` | Route geometry, and loading routes from the server |
 | `frontend/js/sidebar.js` | Results tiles and decision feed |

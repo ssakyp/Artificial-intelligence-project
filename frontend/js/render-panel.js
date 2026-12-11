@@ -1,5 +1,6 @@
 import { EntityKind, appState, getHighlightedEntity, isSameEntity } from "./state.js";
-import { MAP_BACKGROUND_COLOR, drawMapBackground, fitMapView, projectToScreen } from "./map-view.js";
+import { MAP_BACKGROUND_COLOR, drawMapBackground, projectToScreen } from "./map-view.js";
+import { getMapView } from "./map-camera.js";
 import { TripLeg, listRemainingPoints, locateOnPath, measureHeading } from "./road-paths.js";
 import { getLegPath } from "./road-routes.js";
 import { MapColor } from "./palette.js";
@@ -37,7 +38,7 @@ export function drawPanel(canvas, { ctx, data, sideKey }) {
     clearPanel(ctx, size);
     return null;
   }
-  const view = fitMapView(appState.sharedBounds, size);
+  const view = getMapView(size);
   const orderSnapshots = data.orders
     .filter((order) => order.arrival <= appState.simTime)
     .map((order) => snapshotOrder(data, order));

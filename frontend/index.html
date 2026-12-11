@@ -188,6 +188,11 @@
         <div class="canvas-wrap">
           <canvas id="canvasPolicy" role="img" aria-label="Map of drivers and orders under the selected policy"></canvas>
           <div class="map-attrib"></div>
+          <div class="map-zoom" role="group" aria-label="Map zoom">
+            <button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in (+)">+</button>
+            <button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out (−)" disabled>−</button>
+            <button type="button" data-zoom="fit" class="map-zoom-fit" title="Show the whole area (0)" disabled>Fit</button>
+          </div>
         </div>
       </section>
 
@@ -204,6 +209,11 @@
         <div class="canvas-wrap">
           <canvas id="canvasBaseline" role="img" aria-label="Map of drivers and orders when the nearest driver is always sent"></canvas>
           <div class="map-attrib"></div>
+          <div class="map-zoom" role="group" aria-label="Map zoom">
+            <button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in (+)">+</button>
+            <button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out (−)" disabled>−</button>
+            <button type="button" data-zoom="fit" class="map-zoom-fit" title="Show the whole area (0)" disabled>Fit</button>
+          </div>
         </div>
       </section>
     </div>
@@ -223,7 +233,7 @@
         <span class="key-item"><img src="icons/order-delivered.svg" width="20" height="20" alt="" />Delivered</span>
         <span class="key-item"><img src="icons/order-spoiled.svg" width="20" height="20" alt="" />Spoiled</span>
       </div>
-      <p class="shortcuts"><span id="routeStatus" class="route-status" aria-live="polite"></span> Space plays or pauses. Arrow keys move 5 minutes, or 30 with Shift.</p>
+      <p class="shortcuts"><span id="routeStatus" class="route-status" aria-live="polite"></span> Space plays or pauses. Arrow keys move 5 minutes, or 30 with Shift. Scroll to zoom, drag to pan.</p>
     </footer>
   </main>
 

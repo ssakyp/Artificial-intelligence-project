@@ -9,6 +9,8 @@ import { formatTime } from "./format.js";
 import { TILE_ATTRIBUTION } from "./map-view.js";
 import { RouteLoadResult, loadRoadRoutes } from "./road-routes.js";
 import { drawPanel } from "./render-panel.js";
+import { resetCamera } from "./map-camera.js";
+import { MapZoomAction, attachMapGestures, attachZoomControls, syncZoomControls, zoomFirstMap } from "./map-gestures.js";
 import { preloadIcons } from "./icons.js";
 import {
   attachDecisionFeed, clearComparison, renderComparison, resetDecisionFeed, updateDecisionFeed,
@@ -83,6 +85,7 @@ function startApp() {
   attachViewToggles();
   attachKeyboardShortcuts();
   panels.forEach(attachPanel);
+  attachZoomControls();
   attachDecisionFeed({ onHoverOrder: highlightListedOrder, onSelectOrder: selectListedOrder });
   attachDeliveryChart({ onSeek: seekTo });
   void runScenario(readLinkedMoment());
@@ -208,6 +211,7 @@ function applySimulation({ selected, baseline }) {
   renderComparison({ policyName, policyMetrics: selected.metrics, baselineMetrics: baseline.metrics });
   renderDeliveryChart({ policyName, selected, baseline });
   resetDecisionFeed();
+  resetCamera();
   holdAtDayStart();
 }
 
@@ -295,12 +299,17 @@ function findShortcut(evt) {
     ArrowRight: () => stepTime(step),
     ArrowLeft: () => stepTime(-step),
     Home: restartDay,
+    "+": () => zoomFirstMap(MapZoomAction.In),
+    "=": () => zoomFirstMap(MapZoomAction.In),
+    "-": () => zoomFirstMap(MapZoomAction.Out),
+    "0": () => zoomFirstMap(MapZoomAction.Fit),
   };
   return shortcuts[evt.key] ?? null;
 }
 
 function attachPanel(panel) {
   observeCanvasSize(panel);
+  attachMapGestures(panel.canvas);
   panel.canvas.addEventListener("pointermove", (evt) => { appState.pointer = readPointer(panel, evt); });
   panel.canvas.addEventListener("pointerleave", () => {
     appState.pointer = null;
@@ -376,6 +385,7 @@ function renderFrame() {
   listVisiblePanels().forEach(renderPanel);
   updateDecisionFeed();
   updateDeliveryChart();
+  syncZoomControls();
   updateHover();
 }
 
