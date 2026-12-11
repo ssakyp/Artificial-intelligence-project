@@ -8,6 +8,7 @@ import { setTextIfChanged } from "./dom.js";
 import { formatTime } from "./format.js";
 import { TILE_ATTRIBUTION } from "./map-view.js";
 import { RouteLoadResult, loadRoadRoutes } from "./road-routes.js";
+import { hideRunProgress, showSimulationStep } from "./run-progress.js";
 import { drawPanel } from "./render-panel.js";
 import { resetCamera } from "./map-camera.js";
 import { MapZoomAction, attachMapGestures, attachZoomControls, syncZoomControls, zoomFirstMap } from "./map-gestures.js";
@@ -155,8 +156,8 @@ function attachScenarioForm() {
 
 async function runSimulation() {
   if (!elements.form.reportValidity()) return false;
-  showRunning();
   const scenario = readScenario();
+  showRunning(scenario);
   try {
     applySimulation(await fetchSimulation(scenario));
     shownScenario = scenario;
@@ -164,6 +165,7 @@ async function runSimulation() {
     elements.copyLinkButton.disabled = false;
     return true;
   } catch (error) {
+    hideRunProgress();
     showRunError(error);
     return false;
   } finally {
@@ -175,18 +177,22 @@ function readScenario() {
   return Object.fromEntries(SCENARIO_FIELDS.map((name) => [name, elements.form.elements[name].value]));
 }
 
-function showRunning() {
+function showRunning(scenario) {
   elements.runButton.disabled = true;
   elements.runButton.textContent = RunLabel.Running;
   elements.runError.hidden = true;
-  elements.arena.classList.add("is-loading");
   elements.arena.setAttribute("aria-busy", "true");
+  showSimulationStep(describeRun(scenario));
+}
+
+function describeRun(scenario) {
+  const policyName = POLICY_NAMES[scenario.policy]?.short ?? scenario.policy;
+  return `${policyName} and the nearest driver, ${scenario.orders} orders, ${scenario.drivers} drivers`;
 }
 
 function showRunFinished() {
   elements.runButton.disabled = false;
   elements.runButton.textContent = RunLabel.Idle;
-  elements.arena.classList.remove("is-loading");
   elements.arena.removeAttribute("aria-busy");
 }
 

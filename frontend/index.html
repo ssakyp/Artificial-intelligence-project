@@ -157,24 +157,40 @@
     </div>
 
     <div id="arena" class="arena">
-      <div id="routeLoader" class="route-loader" data-state="loading" hidden>
-        <div class="route-loader-card">
-          <div class="route-loader-loading" role="status">
-            <p class="route-loader-title">Loading road routes</p>
-            <div class="route-loader-track"><span id="routeLoaderBar" class="route-loader-bar"></span></div>
-            <p id="routeLoaderProgress" class="route-loader-progress">0 of 0 trips</p>
-            <p class="route-loader-note">The day starts once every trip follows real roads. Each scenario downloads once, then loads from the cache.</p>
+      <div id="runLoader" class="run-loader" data-state="working" hidden>
+        <div class="run-loader-card">
+          <div class="run-loader-working" role="status">
+            <p class="run-loader-title">Preparing the day</p>
+            <ol class="run-steps">
+              <li id="simulateStep" class="run-step" data-status="active">
+                <span class="run-step-mark" aria-hidden="true"></span>
+                <div class="run-step-body">
+                  <p class="run-step-name">Simulating the day</p>
+                  <p id="simulateDetail" class="run-step-detail"></p>
+                </div>
+              </li>
+              <li id="routesStep" class="run-step" data-status="pending">
+                <span class="run-step-mark" aria-hidden="true"></span>
+                <div class="run-step-body">
+                  <p class="run-step-name">Loading road routes</p>
+                  <div class="run-loader-track"><span id="routesBar" class="run-loader-bar"></span></div>
+                  <p id="routesDetail" class="run-step-detail">Waiting for the simulation</p>
+                </div>
+              </li>
+            </ol>
+            <p class="run-loader-note">Road routes download once per scenario, then load from the cache.</p>
           </div>
-          <div class="route-loader-failed" role="alert">
-            <p class="route-loader-title">Couldn't load road routes</p>
-            <p id="routeLoaderError" class="route-loader-error"></p>
-            <div class="route-loader-actions">
+          <div class="run-loader-failed" role="alert">
+            <p class="run-loader-title">Couldn't load road routes</p>
+            <p id="routesError" class="run-loader-error"></p>
+            <div class="run-loader-actions">
               <button id="routeRetryButton" type="button" class="primary">Try again</button>
               <button id="routeStraightButton" type="button" class="quiet">Play with straight lines</button>
             </div>
           </div>
         </div>
       </div>
+
       <section class="map-card" aria-labelledby="policyTitle">
         <header class="map-head">
           <h2 id="policyTitle" class="map-title"><span class="swatch-line policy" aria-hidden="true"></span><span id="policyTitleText">Pair-Scoring DQN</span></h2>

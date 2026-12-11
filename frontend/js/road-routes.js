@@ -1,14 +1,11 @@
 import { appState } from "./state.js";
 import { buildStraightPath, buildTripPaths } from "./road-paths.js";
+import { FailureChoice, askAfterRouteFailure, hideRunProgress, showRouteStep } from "./run-progress.js";
 
 const ROUTES_ENDPOINT = "/api/routes";
 const TRIPS_PER_BATCH = 30;
-const LOADER_DELAY_MS = 250;
 
 export const RouteLoadResult = Object.freeze({ Ready: "ready", Straight: "straight", Replaced: "replaced" });
-
-const FailureChoice = Object.freeze({ Retry: "retry", Straight: "straight", Replaced: "replaced" });
-const LoaderState = Object.freeze({ Loading: "loading", Failed: "failed" });
 
 const RouteStatus = Object.freeze({
   Loading: "Loading road routes…",
@@ -25,48 +22,38 @@ const FailureMessage = Object.freeze({
 class ServerUnreachableError extends Error {}
 
 const routeStatusElement = document.getElementById("routeStatus");
-const loaderElement = document.getElementById("routeLoader");
-const loaderBarElement = document.getElementById("routeLoaderBar");
-const loaderProgressElement = document.getElementById("routeLoaderProgress");
-const loaderErrorElement = document.getElementById("routeLoaderError");
-const retryButton = document.getElementById("routeRetryButton");
-const straightButton = document.getElementById("routeStraightButton");
 
 let roadPathsBySide = { left: new Map(), right: new Map() };
 let routeRequestId = 0;
-let loaderTimer = null;
-let resolveFailureChoice = null;
-
-retryButton.addEventListener("click", () => answerFailure(FailureChoice.Retry));
-straightButton.addEventListener("click", () => answerFailure(FailureChoice.Straight));
 
 export async function loadRoadRoutes() {
   const requestId = ++routeRequestId;
   const isCurrent = () => requestId === routeRequestId;
-  answerFailure(FailureChoice.Replaced);
   roadPathsBySide = { left: new Map(), right: new Map() };
   const batches = [
     ...splitIntoBatches(appState.selectedData.trips).map((trips) => ({ side: "left", trips })),
     ...splitIntoBatches(appState.baselineData.trips).map((trips) => ({ side: "right", trips })),
   ];
   const progress = { nextBatch: 0, loadedTrips: 0, totalTrips: countTrips(batches) };
-  startLoader(progress);
+  routeStatusElement.textContent = RouteStatus.Loading;
+  showRouteStep(progress);
   for (;;) {
     try {
       await downloadRemainingBatches({ batches, progress, isCurrent });
       if (!isCurrent()) return RouteLoadResult.Replaced;
-      finishLoader(RouteStatus.Ready);
+      finishLoading(RouteStatus.Ready);
       return RouteLoadResult.Ready;
     } catch (error) {
       if (!isCurrent()) return RouteLoadResult.Replaced;
-      const choice = await askAfterFailure(error);
+      routeStatusElement.textContent = RouteStatus.Failed;
+      const choice = await askAfterRouteFailure(describeFailure(error));
       if (choice === FailureChoice.Replaced || !isCurrent()) return RouteLoadResult.Replaced;
       if (choice === FailureChoice.Straight) {
-        finishLoader(RouteStatus.Straight);
+        finishLoading(RouteStatus.Straight);
         return RouteLoadResult.Straight;
       }
-      showLoaderState(LoaderState.Loading);
       routeStatusElement.textContent = RouteStatus.Loading;
+      showRouteStep(progress);
     }
   }
 }
@@ -88,7 +75,7 @@ async function downloadRemainingBatches({ batches, progress, isCurrent }) {
     roadPathsBySide = { ...roadPathsBySide, [batch.side]: new Map([...roadPathsBySide[batch.side], ...paths]) };
     progress.nextBatch += 1;
     progress.loadedTrips += batch.trips.length;
-    showLoaderProgress(progress);
+    showRouteStep(progress);
   }
 }
 
@@ -113,44 +100,16 @@ async function requestRoutes(trips) {
   }
 }
 
-function askAfterFailure(error) {
+function describeFailure(error) {
   const isServerGone = error instanceof ServerUnreachableError;
-  loaderErrorElement.textContent = isServerGone ? FailureMessage.ServerUnreachable : FailureMessage.RoutingUnavailable;
-  loaderErrorElement.title = error instanceof Error ? error.message : String(error);
-  showLoaderState(LoaderState.Failed);
-  routeStatusElement.textContent = RouteStatus.Failed;
-  window.clearTimeout(loaderTimer);
-  loaderElement.hidden = false;
-  retryButton.focus();
-  return new Promise((resolve) => { resolveFailureChoice = resolve; });
+  return {
+    message: isServerGone ? FailureMessage.ServerUnreachable : FailureMessage.RoutingUnavailable,
+    detail: error instanceof Error ? error.message : String(error),
+  };
 }
 
-function answerFailure(choice) {
-  resolveFailureChoice?.(choice);
-  resolveFailureChoice = null;
-}
-
-function startLoader(progress) {
-  routeStatusElement.textContent = RouteStatus.Loading;
-  showLoaderState(LoaderState.Loading);
-  showLoaderProgress(progress);
-  window.clearTimeout(loaderTimer);
-  loaderTimer = window.setTimeout(() => { loaderElement.hidden = false; }, LOADER_DELAY_MS);
-}
-
-function showLoaderState(state) {
-  loaderElement.dataset.state = state;
-}
-
-function showLoaderProgress({ loadedTrips, totalTrips }) {
-  const share = totalTrips > 0 ? loadedTrips / totalTrips : 1;
-  loaderBarElement.style.width = `${(share * 100).toFixed(1)}%`;
-  loaderProgressElement.textContent = `${loadedTrips} of ${totalTrips} trips`;
-}
-
-function finishLoader(status) {
-  window.clearTimeout(loaderTimer);
-  loaderElement.hidden = true;
+function finishLoading(status) {
+  hideRunProgress();
   routeStatusElement.textContent = status;
 }
 
