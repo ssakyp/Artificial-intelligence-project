@@ -7,6 +7,7 @@ import { formatTime } from "./format.js";
 import { TILE_ATTRIBUTION } from "./map-view.js";
 import { loadRoadRoutes } from "./road-routes.js";
 import { drawPanel } from "./render-panel.js";
+import { preloadIcons } from "./icons.js";
 import {
   attachDecisionFeed, clearComparison, renderComparison, resetDecisionFeed, updateDecisionFeed,
 } from "./sidebar.js";
@@ -61,6 +62,7 @@ startApp();
 
 function startApp() {
   document.querySelectorAll(".map-attrib").forEach((element) => { element.innerHTML = TILE_ATTRIBUTION; });
+  preloadIcons().catch(showRunError);
   attachScenarioForm();
   attachPlaybackControls();
   attachViewToggles();
@@ -213,7 +215,7 @@ function findShortcut(evt) {
 }
 
 function attachPanel(panel) {
-  new ResizeObserver(() => resizeCanvas(panel)).observe(panel.canvas.parentElement);
+  observeCanvasSize(panel);
   panel.canvas.addEventListener("pointermove", (evt) => { appState.pointer = readPointer(panel, evt); });
   panel.canvas.addEventListener("pointerleave", () => {
     appState.pointer = null;
@@ -225,11 +227,25 @@ function attachPanel(panel) {
   });
 }
 
-function resizeCanvas(panel) {
-  const rect = panel.canvas.parentElement.getBoundingClientRect();
-  panel.canvas.width = Math.max(10, rect.width * devicePixelRatio);
-  panel.canvas.height = Math.max(10, rect.height * devicePixelRatio);
-  panel.ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+function observeCanvasSize(panel) {
+  const observer = new ResizeObserver(([entry]) => resizeCanvas(panel, entry));
+  try {
+    observer.observe(panel.canvas, { box: "device-pixel-content-box" });
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    observer.observe(panel.canvas);
+  }
+}
+
+function resizeCanvas(panel, entry) {
+  const { width: cssWidth, height: cssHeight } = entry.contentRect;
+  if (cssWidth === 0 || cssHeight === 0) return;
+  const devicePixelBox = entry.devicePixelContentBoxSize?.[0];
+  const pixelWidth = devicePixelBox?.inlineSize ?? Math.round(cssWidth * devicePixelRatio);
+  const pixelHeight = devicePixelBox?.blockSize ?? Math.round(cssHeight * devicePixelRatio);
+  panel.canvas.width = pixelWidth;
+  panel.canvas.height = pixelHeight;
+  panel.ctx.setTransform(pixelWidth / cssWidth, 0, 0, pixelHeight / cssHeight, 0, 0);
 }
 
 function readPointer(panel, evt) {

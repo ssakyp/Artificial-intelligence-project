@@ -3,6 +3,10 @@ import { MAP_BACKGROUND_COLOR, drawMapBackground, fitMapView, projectToScreen } 
 import { TripLeg, listRemainingPoints, locateOnPath, measureHeading } from "./road-paths.js";
 import { getLegPath } from "./road-routes.js";
 import { MapColor } from "./palette.js";
+import { Icon, drawIcon } from "./icons.js";
+import {
+  drawCountdownRing, drawDriverLabel, drawHeldBadge, drawIdleDriver, drawMovingDriver, drawOffShiftDriver, snapToPixel,
+} from "./markers.js";
 
 export const OrderStatus = Object.freeze({
   Waiting: "waiting",
@@ -20,18 +24,12 @@ export const DriverState = Object.freeze({
 
 const DELIVERED_VISIBLE_MINUTES = 14;
 const SPOILED_VISIBLE_MINUTES = 18;
-const ORDER_HALF_SIZE = 4;
-const SPOILED_CROSS_HALF_SIZE = 4.5;
-const COUNTDOWN_RADIUS = 8;
-const HELD_RING_RADIUS = 11;
-const ORDER_HIT_RADIUS = 10;
-const DRIVER_HIT_RADIUS = 11;
-const IDLE_DRIVER_RADIUS = 7;
-const OFF_SHIFT_DRIVER_RADIUS = 4.5;
-const HIGHLIGHT_RADIUS = 15;
+const DELIVERED_MIN_OPACITY = 0.25;
+const SPOILED_OTHER_OPACITY = 0.7;
+const ORDER_HIT_RADIUS = 11;
+const DRIVER_HIT_RADIUS = 13;
+const HIGHLIGHT_RADIUS = 19;
 const FULL_TURN = Math.PI * 2;
-const TWELVE_O_CLOCK = -Math.PI / 2;
-const DRIVER_LABEL_FONT = "600 10px system-ui, sans-serif";
 
 export function drawPanel(canvas, { ctx, data, sideKey }) {
   const size = { w: canvas.clientWidth, h: canvas.clientHeight };
@@ -45,15 +43,17 @@ export function drawPanel(canvas, { ctx, data, sideKey }) {
     .map((order) => snapshotOrder(data, order));
   const driverSnapshots = data.drivers.map((driver) => snapshotDriver(data, { driver, sideKey }));
 
+  const visibleOrderSnapshots = orderSnapshots.filter(isOrderVisible);
+  const movingDriverSnapshots = driverSnapshots.filter(isDriverMoving);
+
   drawMapBackground(ctx, view);
-  orderSnapshots.filter(isOrderVisible).forEach((snapshot) => drawOrder(ctx, { view, snapshot }));
+  visibleOrderSnapshots.filter(isOrderOpen).forEach((snapshot) => drawOrderTrail(ctx, { view, snapshot }));
+  movingDriverSnapshots.forEach((snapshot) => drawDriverRoute(ctx, { view, snapshot }));
+  visibleOrderSnapshots.forEach((snapshot) => drawOrder(ctx, { view, snapshot }));
   driverSnapshots.forEach((snapshot) => drawDriver(ctx, { view, snapshot }));
   drawHighlight(ctx, { view, snapshots: [...orderSnapshots, ...driverSnapshots] });
 
-  appState.hoverHitboxes[sideKey] = buildHitboxes(view, {
-    orderSnapshots: orderSnapshots.filter(isOrderVisible),
-    driverSnapshots,
-  });
+  appState.hoverHitboxes[sideKey] = buildHitboxes(view, { orderSnapshots: visibleOrderSnapshots, driverSnapshots });
   return countPanelStats(orderSnapshots, driverSnapshots);
 }
 
@@ -101,88 +101,45 @@ function isOrderVisible(snapshot) {
   return true;
 }
 
-function drawOrder(ctx, { view, snapshot }) {
+function drawOrderTrail(ctx, { view, snapshot }) {
   const { order } = snapshot;
-  const [x, y] = projectToScreen(view, snapshot.point);
-  if (isOrderOpen(snapshot)) {
-    drawOrderTrail(ctx, { view, order, from: [x, y] });
-    if (snapshot.status === OrderStatus.Held) drawHeldRing(ctx, [x, y]);
-    if (order.fresh) drawCountdownArc(ctx, { center: [x, y], snapshot });
-  }
-  drawOrderMarker(ctx, { center: [x, y], snapshot });
-}
-
-function drawOrderTrail(ctx, { view, order, from }) {
+  const [fromX, fromY] = projectToScreen(view, snapshot.point);
   const [toX, toY] = projectToScreen(view, { lat: order.d_lat, lon: order.d_lon });
   ctx.strokeStyle = order.fresh ? MapColor.FreshTrail : MapColor.OtherTrail;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 1.2;
   ctx.setLineDash([3, 3]);
   ctx.beginPath();
-  ctx.moveTo(...from);
+  ctx.moveTo(fromX, fromY);
   ctx.lineTo(toX, toY);
   ctx.stroke();
   ctx.setLineDash([]);
 }
 
-function drawHeldRing(ctx, [x, y]) {
-  ctx.strokeStyle = MapColor.HeldRing;
-  ctx.lineWidth = 2;
-  ctx.setLineDash([3, 2]);
-  ctx.beginPath();
-  ctx.arc(x, y, HELD_RING_RADIUS, 0, FULL_TURN);
-  ctx.stroke();
-  ctx.setLineDash([]);
+function drawOrder(ctx, { view, snapshot }) {
+  const center = snapToPixel(ctx, projectToScreen(view, snapshot.point));
+  if (isOrderOpen(snapshot) && snapshot.order.fresh) {
+    drawCountdownRing(ctx, { center, remainingShare: measureFreshTimeLeft(snapshot) });
+  }
+  drawIcon(ctx, { center, ...pickOrderIcon(snapshot) });
+  if (snapshot.status === OrderStatus.Held) drawHeldBadge(ctx, center);
 }
 
-function drawCountdownArc(ctx, { center: [x, y], snapshot }) {
+function measureFreshTimeLeft(snapshot) {
   const totalMinutes = Math.max(1, snapshot.expireTime - snapshot.order.arrival);
-  const remainingShare = Math.max(0, Math.min(1, (snapshot.expireTime - appState.simTime) / totalMinutes));
-  ctx.strokeStyle = MapColor.FreshOrder;
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.arc(x, y, COUNTDOWN_RADIUS, TWELVE_O_CLOCK, TWELVE_O_CLOCK + FULL_TURN * remainingShare);
-  ctx.stroke();
+  return Math.max(0, Math.min(1, (snapshot.expireTime - appState.simTime) / totalMinutes));
 }
 
-function drawOrderMarker(ctx, { center, snapshot }) {
+function pickOrderIcon(snapshot) {
   const { status, order } = snapshot;
-  if (status === OrderStatus.Spoiled && order.fresh) {
-    drawCross(ctx, center);
-    return;
-  }
-  if (status === OrderStatus.Spoiled) {
-    drawHollowSquare(ctx, { center, color: MapColor.SpoiledOther });
-    return;
-  }
-  drawFilledSquare(ctx, { center, color: pickOrderColor(snapshot) });
+  if (status === OrderStatus.Delivered) return { icon: Icon.OrderDelivered, opacity: measureDeliveredOpacity(snapshot) };
+  if (status === OrderStatus.Spoiled && order.fresh) return { icon: Icon.OrderSpoiled };
+  if (status === OrderStatus.Spoiled) return { icon: Icon.OrderSpoiledShelfStable, opacity: SPOILED_OTHER_OPACITY };
+  return { icon: order.fresh ? Icon.OrderFresh : Icon.OrderShelfStable };
 }
 
-function pickOrderColor({ status, order }) {
-  if (status === OrderStatus.Delivered) return MapColor.DeliveredOrder;
-  return order.fresh ? MapColor.FreshOrder : MapColor.OtherOrder;
-}
-
-function drawCross(ctx, [x, y]) {
-  const half = SPOILED_CROSS_HALF_SIZE;
-  ctx.strokeStyle = MapColor.SpoiledFresh;
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.moveTo(x - half, y - half);
-  ctx.lineTo(x + half, y + half);
-  ctx.moveTo(x + half, y - half);
-  ctx.lineTo(x - half, y + half);
-  ctx.stroke();
-}
-
-function drawHollowSquare(ctx, { center: [x, y], color }) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(x - ORDER_HALF_SIZE, y - ORDER_HALF_SIZE, ORDER_HALF_SIZE * 2, ORDER_HALF_SIZE * 2);
-}
-
-function drawFilledSquare(ctx, { center: [x, y], color }) {
-  ctx.fillStyle = color;
-  ctx.fillRect(x - ORDER_HALF_SIZE, y - ORDER_HALF_SIZE, ORDER_HALF_SIZE * 2, ORDER_HALF_SIZE * 2);
+function measureDeliveredOpacity(snapshot) {
+  const ageShare = (appState.simTime - snapshot.deliveryTime) / DELIVERED_VISIBLE_MINUTES;
+  return Math.max(DELIVERED_MIN_OPACITY, 1 - ageShare);
 }
 
 function snapshotDriver(data, { driver, sideKey }) {
@@ -218,61 +175,39 @@ function isDriverMoving(snapshot) {
   return snapshot.state === DriverState.ToPickup || snapshot.state === DriverState.Delivering;
 }
 
+function pickDriverColor(state) {
+  if (state === DriverState.ToPickup) return MapColor.ToPickup;
+  if (state === DriverState.Delivering) return MapColor.Delivering;
+  return MapColor.IdleDriver;
+}
+
+function projectRemainingRoute(view, snapshot) {
+  return listRemainingPoints(snapshot.path, snapshot.position).map((point) => projectToScreen(view, point));
+}
+
+function drawDriverRoute(ctx, { view, snapshot }) {
+  ctx.strokeStyle = pickDriverColor(snapshot.state);
+  ctx.lineWidth = 2.5;
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  projectRemainingRoute(view, snapshot)
+    .forEach(([x, y], index) => (index === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+  ctx.stroke();
+}
+
 function drawDriver(ctx, { view, snapshot }) {
-  const [x, y] = projectToScreen(view, snapshot.point);
-  if (isDriverMoving(snapshot)) {
-    const remainingScreenPoints = listRemainingPoints(snapshot.path, snapshot.position)
-      .map((point) => projectToScreen(view, point));
-    const color = snapshot.state === DriverState.ToPickup ? MapColor.ToPickup : MapColor.Delivering;
-    strokePolyline(ctx, { screenPoints: remainingScreenPoints, color });
-    drawMovingDriver(ctx, { center: [x, y], heading: measureHeading(remainingScreenPoints), color });
-  } else {
-    drawRestingDriver(ctx, { center: [x, y], state: snapshot.state });
+  const center = snapToPixel(ctx, projectToScreen(view, snapshot.point));
+  if (snapshot.state === DriverState.OffShift) {
+    drawOffShiftDriver(ctx, center);
+    return;
   }
-  if (snapshot.state !== DriverState.OffShift) drawDriverLabel(ctx, { center: [x, y], driver: snapshot.driver });
-}
-
-function strokePolyline(ctx, { screenPoints, color }) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  screenPoints.forEach(([x, y], index) => (index === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-  ctx.stroke();
-}
-
-function drawMovingDriver(ctx, { center: [x, y], heading, color }) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(heading);
-  ctx.beginPath();
-  ctx.moveTo(9, 0);
-  ctx.lineTo(-6, -6);
-  ctx.lineTo(-3, 0);
-  ctx.lineTo(-6, 6);
-  ctx.closePath();
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.strokeStyle = MapColor.DriverOutline;
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawRestingDriver(ctx, { center: [x, y], state }) {
-  const isOffShift = state === DriverState.OffShift;
-  ctx.beginPath();
-  ctx.arc(x, y, isOffShift ? OFF_SHIFT_DRIVER_RADIUS : IDLE_DRIVER_RADIUS, 0, FULL_TURN);
-  ctx.fillStyle = isOffShift ? MapColor.OffShift : MapColor.IdleDriver;
-  ctx.fill();
-  ctx.strokeStyle = MapColor.DriverOutline;
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
-}
-
-function drawDriverLabel(ctx, { center: [x, y], driver }) {
-  ctx.fillStyle = MapColor.DriverLabel;
-  ctx.font = DRIVER_LABEL_FONT;
-  ctx.fillText(`D${driver.id}`, x + 9, y + 3);
+  if (isDriverMoving(snapshot)) {
+    const heading = measureHeading(projectRemainingRoute(view, snapshot));
+    drawMovingDriver(ctx, { center, color: pickDriverColor(snapshot.state), heading });
+  } else {
+    drawIdleDriver(ctx, center);
+  }
+  drawDriverLabel(ctx, { center, text: `D${snapshot.driver.id}` });
 }
 
 function drawHighlight(ctx, { view, snapshots }) {

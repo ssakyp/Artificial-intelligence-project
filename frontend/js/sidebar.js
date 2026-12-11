@@ -1,7 +1,9 @@
 import { appState } from "./state.js";
 import { formatNumber, formatSignedNumber, formatTime } from "./format.js";
+import { Icon, buildIconUrl } from "./icons.js";
 
 const VISIBLE_DECISION_COUNT = 12;
+const DECISION_ICON_SIZE = 18;
 
 const BetterWhen = Object.freeze({ Higher: "higher", Lower: "lower" });
 
@@ -83,11 +85,12 @@ export function updateDecisionFeed() {
 }
 
 function buildDecisionItem(decision) {
-  const freshness = decision.fresh ? "fresh" : "other";
+  const icon = decision.fresh ? Icon.OrderFresh : Icon.OrderShelfStable;
+  const kind = decision.fresh ? "fresh" : "shelf-stable";
   return `<li>
     <button type="button" class="decision" data-order-id="${decision.order_id}">
       <time>${formatTime(decision.time)}</time>
-      <span class="decision-order"><span class="swatch-square ${freshness}" aria-hidden="true"></span>#${decision.order_id}</span>
+      <span class="decision-order"><img src="${buildIconUrl(icon.file)}" width="${DECISION_ICON_SIZE}" height="${DECISION_ICON_SIZE}" alt="" /><span class="visually-hidden">${kind} order</span>#${decision.order_id}</span>
       <span class="decision-text ${decision.action_type}">${describeDecision(decision)}</span>
     </button>
   </li>`;
