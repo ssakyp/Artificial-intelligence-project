@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import sys
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -27,6 +28,7 @@ from agents.q_learning import TabularQLearningAgent
 from baselines.heuristics import get_baseline_policy
 from env.data_loader import resource_path
 from env.food_rescue_env import FoodRescueEnv
+from frontend.map_tiles import TileCache, TileCoordinate, TileUnavailableError
 from frontend.road_routes import RoadRouter, RoutingUnavailableError, parse_trips
 
 
@@ -37,6 +39,10 @@ BASELINE_POLICY = "nearest"
 ROUTES_ENDPOINT = "/api/routes"
 ROUTE_CACHE_PATH = Path(ROOT_DIR) / ".cache" / "road_routes.json"
 _ROAD_ROUTER = RoadRouter(ROUTE_CACHE_PATH)
+TILES_PATH_PATTERN = re.compile(r"^/tiles/(\d+)/(\d+)/(\d+)\.png$")
+TILE_CACHE_DIR = Path(ROOT_DIR) / ".cache" / "tiles"
+TILE_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
+_TILE_CACHE = TileCache(TILE_CACHE_DIR)
 
 
 def _get_policy(name: str, seed: int):
@@ -268,8 +274,40 @@ class DispatchHandler(SimpleHTTPRequestHandler):
         if parsed.path == SIMULATE_ENDPOINT:
             self._handle_simulate(parse_qs(parsed.query))
             return
+        tile_match = TILES_PATH_PATTERN.match(parsed.path)
+        if tile_match:
+            self._handle_tile(tile_match.groups())
+            return
 
         super().do_GET()
+
+    def end_headers(self) -> None:
+        if not self._is_sending_tile:
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
+    @property
+    def _is_sending_tile(self) -> bool:
+        return TILES_PATH_PATTERN.match(urlparse(self.path).path) is not None
+
+    def _handle_tile(self, tile_parts: tuple[str, ...]) -> None:
+        try:
+            coordinate = TileCoordinate.parse(*tile_parts)
+        except ValueError as error:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": str(error)})
+            return
+        try:
+            tile = _TILE_CACHE.get_tile(coordinate)
+        except TileUnavailableError as error:
+            LOGGER.warning("%s", error)
+            self.send_error(HTTPStatus.BAD_GATEWAY, "Map tile unavailable")
+            return
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(tile)))
+        self.send_header("Cache-Control", f"max-age={TILE_MAX_AGE_SECONDS}")
+        self.end_headers()
+        self.wfile.write(tile)
 
     def _handle_simulate(self, query: Dict[str, List[str]]) -> None:
         try:

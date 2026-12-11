@@ -123,5 +123,5 @@ function toneTile(image) {
 }
 
 function buildTileUrl({ zoom, x, y }) {
-  return `https://tile.openstreetmap.org/${zoom}/${x}/${y}.png`;
+  return `/tiles/${zoom}/${x}/${y}.png`;
 }

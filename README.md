@@ -53,7 +53,9 @@ In the sidebar you choose the policy, how many orders and drivers to simulate, a
 
 Hover over or click a marker to see its details. The same driver or order lights up on both maps. Space plays and pauses, and the arrow keys jump 5 minutes (30 with Shift). Playback stops at 18:00.
 
-The page needs internet access. Map tiles come from OpenStreetMap, the Barlow fonts from Google Fonts (the page falls back to the system font without them), and the server gets road routes from the public OSRM service, caching them in `.cache/road_routes.json`. If OSRM can't be reached, drivers move in straight lines.
+The first run needs internet access; after that the page works offline. The browser only talks to `server.py`. The server fetches map tiles from OpenStreetMap and road routes from the public OSRM service, and keeps both under `.cache/` (`tiles/` and `road_routes.json`). The Barlow fonts ship with the repo in `frontend/fonts/`. If OSRM can't be reached and the routes aren't cached, drivers move in straight lines.
+
+To prepare for an offline demo, open the page once on the machine you'll present from, with the window at the size you'll use, and run the scenarios you plan to show. Map tiles are cached per zoom level, and the zoom depends on how large the maps are on screen.
 
 ### How the frontend is organized
 
@@ -61,10 +63,13 @@ There is no build step and no Node.js. `server.py` serves the files below as the
 
 | Path | What it does |
 | --- | --- |
-| `frontend/server.py` | Serves the page, runs both simulations (`GET /api/simulate`) and returns road routes (`POST /api/routes`) |
+| `frontend/server.py` | Serves the page, runs both simulations (`GET /api/simulate`), returns road routes (`POST /api/routes`) and map tiles (`GET /tiles/...`) |
 | `frontend/road_routes.py` | Fetches road geometry from OSRM and caches it |
+| `frontend/map_tiles.py` | Fetches OpenStreetMap tiles and caches them on disk |
 | `frontend/index.html` | Markup for the sidebar, playback bar, maps and map key |
 | `frontend/styles.css` | Styles, including the single-column layout for narrow screens |
+| `frontend/fonts/` | Barlow and Barlow Condensed, with their license (`OFL.txt`) |
+| `frontend/favicon.svg` | Browser tab icon |
 | `frontend/icons/*.svg` | Map markers, also shown in the map key and decision feed, plus the play, pause and restart button icons |
 | `frontend/js/main.js` | Entry point: runs simulations and handles playback, shortcuts, hover and selection |
 | `frontend/js/api.js` | Calls `/api/simulate` and checks the response |
@@ -72,9 +77,9 @@ There is no build step and no Node.js. `server.py` serves the files below as the
 | `frontend/js/render-panel.js` | Works out where every order and driver is at the current minute and draws one map |
 | `frontend/js/markers.js` | Draws what surrounds the icons: driver teardrops, countdown rings, labels |
 | `frontend/js/icons.js` | Loads the SVG icons and caches them at the screen's pixel ratio |
-| `frontend/js/map-view.js` | Map projection and OpenStreetMap tiles |
+| `frontend/js/map-view.js` | Map projection, and drawing the muted map tiles |
 | `frontend/js/road-paths.js`, `road-routes.js` | Route geometry, and loading routes from the server |
-| `frontend/js/sidebar.js` | Results table and decision feed |
+| `frontend/js/sidebar.js` | Results tiles and decision feed |
 | `frontend/js/palette.js`, `format.js`, `dom.js` | Map colors, number and time formatting, a DOM helper |
 
 ## Run a policy from the command line
