@@ -53,7 +53,7 @@ In the sidebar you choose the policy, how many orders and drivers to simulate, a
 
 Hover over or click a marker to see its details. The same driver or order lights up on both maps. Space plays and pauses, and the arrow keys jump 5 minutes (30 with Shift). Playback stops at 18:00.
 
-The page needs internet access. Map tiles come from OpenStreetMap, and the server gets road routes from the public OSRM service, caching them in `.cache/road_routes.json`. If OSRM can't be reached, drivers move in straight lines.
+The page needs internet access. Map tiles come from OpenStreetMap, the Barlow fonts from Google Fonts (the page falls back to the system font without them), and the server gets road routes from the public OSRM service, caching them in `.cache/road_routes.json`. If OSRM can't be reached, drivers move in straight lines.
 
 ### How the frontend is organized
 
