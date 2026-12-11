@@ -19,7 +19,11 @@ const POLICY_NAMES = Object.freeze({
   random: { full: "Random driver", short: "Random" },
 });
 const SCENARIO_FIELDS = Object.freeze(["policy", "orders", "drivers", "k", "seed", "fresh_penalty", "reject_prob", "regime"]);
-const PlayLabel = Object.freeze({ Pause: "Pause", Play: "Play", Replay: "Replay day" });
+const PlayAction = Object.freeze({
+  Pause: Object.freeze({ label: "Pause", icon: "pause" }),
+  Play: Object.freeze({ label: "Play", icon: "play" }),
+  Replay: Object.freeze({ label: "Replay day", icon: "restart" }),
+});
 const RunLabel = Object.freeze({ Idle: "Run simulation", Running: "Running…" });
 const MILLISECONDS_PER_SECOND = 1000;
 const MAX_FRAME_SECONDS = 0.25;
@@ -37,6 +41,7 @@ const elements = Object.freeze({
   baselineCard: document.getElementById("baselineCard"),
   policyTitle: document.getElementById("policyTitleText"),
   playButton: document.getElementById("playButton"),
+  playLabel: document.getElementById("playLabel"),
   restartButton: document.getElementById("restartButton"),
   clock: document.getElementById("clock"),
   scrubber: document.getElementById("scrubber"),
@@ -296,14 +301,24 @@ function renderFrame() {
 function syncPlaybackControls() {
   const clockText = formatTime(appState.simTime);
   setTextIfChanged(elements.clock, clockText);
-  setTextIfChanged(elements.playButton, describePlayAction());
+  showPlayAction(choosePlayAction());
   if (Number(elements.scrubber.value) !== appState.simTime) elements.scrubber.value = String(appState.simTime);
+  elements.scrubber.style.setProperty("--progress", `${measureDayProgress() * 100}%`);
   elements.scrubber.setAttribute("aria-valuetext", clockText);
 }
 
-function describePlayAction() {
-  if (isDayFinished()) return PlayLabel.Replay;
-  return appState.isPlaying ? PlayLabel.Pause : PlayLabel.Play;
+function choosePlayAction() {
+  if (isDayFinished()) return PlayAction.Replay;
+  return appState.isPlaying ? PlayAction.Pause : PlayAction.Play;
+}
+
+function showPlayAction(action) {
+  setTextIfChanged(elements.playLabel, action.label);
+  elements.playButton.dataset.icon = action.icon;
+}
+
+function measureDayProgress() {
+  return (appState.simTime - DAY_START_MINUTES) / (DAY_END_MINUTES - DAY_START_MINUTES);
 }
 
 function listVisiblePanels() {

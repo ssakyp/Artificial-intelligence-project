@@ -4,8 +4,8 @@ import { buildStraightPath, buildTripPaths } from "./road-paths.js";
 const ROUTES_ENDPOINT = "/api/routes";
 const RouteStatus = Object.freeze({
   Loading: "Loading road routes…",
-  Ready: "Following real roads",
-  Failed: "Roads unavailable, straight lines",
+  Ready: "Routes follow real roads.",
+  Failed: "Road routes are unavailable, so routes are straight lines.",
 });
 
 const routeStatusElement = document.getElementById("routeStatus");

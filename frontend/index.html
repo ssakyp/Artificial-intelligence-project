@@ -107,31 +107,43 @@
 
   <main class="workspace">
     <div class="playback" role="group" aria-label="Playback">
-      <button id="playButton" type="button" class="primary play-button">Pause</button>
-      <button id="restartButton" type="button" class="quiet">Restart day</button>
+      <div class="transport">
+        <button id="playButton" type="button" class="primary play-button" data-icon="pause">
+          <span class="button-icon" aria-hidden="true"></span><span id="playLabel">Pause</span>
+        </button>
+        <button id="restartButton" type="button" class="quiet icon-button" data-icon="restart" aria-label="Restart day" title="Restart day">
+          <span class="button-icon" aria-hidden="true"></span>
+        </button>
+      </div>
       <output id="clock" class="clock" for="scrubber">08:00</output>
       <div class="timeline">
         <input id="scrubber" type="range" min="480" max="1080" step="1" value="480" aria-label="Time of day" />
         <div class="hour-marks" aria-hidden="true">
-          <span>08:00</span><span>10:00</span><span>12:00</span><span>14:00</span><span>16:00</span><span>18:00</span>
+          <span style="--at: 0">08:00</span>
+          <span style="--at: 0.2">10:00</span>
+          <span style="--at: 0.4">12:00</span>
+          <span style="--at: 0.6">14:00</span>
+          <span style="--at: 0.8">16:00</span>
+          <span style="--at: 1">18:00</span>
         </div>
       </div>
-      <label class="speed">
-        Speed
-        <select id="speed" title="Simulated minutes per real second">
-          <option value="0.5">0.5 min/s</option>
-          <option value="1">1 min/s</option>
-          <option value="2" selected>2 min/s</option>
-          <option value="5">5 min/s</option>
-          <option value="10">10 min/s</option>
-          <option value="20">20 min/s</option>
-        </select>
-      </label>
-      <div class="view-toggles">
-        <label class="toggle"><input id="compareToggle" type="checkbox" checked /> Compare with nearest driver</label>
-        <label class="toggle"><input id="spoiledToggle" type="checkbox" checked /> Keep spoiled orders on the map</label>
+      <div class="view-settings">
+        <label class="speed">
+          Speed
+          <select id="speed" title="Simulated minutes per real second">
+            <option value="0.5">0.5 min/s</option>
+            <option value="1">1 min/s</option>
+            <option value="2" selected>2 min/s</option>
+            <option value="5">5 min/s</option>
+            <option value="10">10 min/s</option>
+            <option value="20">20 min/s</option>
+          </select>
+        </label>
+        <div class="view-toggles">
+          <label class="toggle"><input id="compareToggle" type="checkbox" role="switch" checked /> Compare with nearest driver</label>
+          <label class="toggle"><input id="spoiledToggle" type="checkbox" role="switch" checked /> Keep spoiled orders on the map</label>
+        </div>
       </div>
-      <span id="routeStatus" class="route-status" aria-live="polite"></span>
     </div>
 
     <div id="arena" class="arena">
@@ -183,7 +195,7 @@
         <span class="key-item"><img src="icons/order-delivered.svg" width="20" height="20" alt="" />Delivered</span>
         <span class="key-item"><img src="icons/order-spoiled.svg" width="20" height="20" alt="" />Spoiled</span>
       </div>
-      <p class="shortcuts">Space plays or pauses. Arrow keys move 5 minutes, or 30 with Shift.</p>
+      <p class="shortcuts"><span id="routeStatus" class="route-status" aria-live="polite"></span> Space plays or pauses. Arrow keys move 5 minutes, or 30 with Shift.</p>
     </footer>
   </main>
 

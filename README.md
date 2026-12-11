@@ -65,7 +65,7 @@ There is no build step and no Node.js. `server.py` serves the files below as the
 | `frontend/road_routes.py` | Fetches road geometry from OSRM and caches it |
 | `frontend/index.html` | Markup for the sidebar, playback bar, maps and map key |
 | `frontend/styles.css` | Styles, including the single-column layout for narrow screens |
-| `frontend/icons/*.svg` | Map markers, also shown in the map key and decision feed |
+| `frontend/icons/*.svg` | Map markers, also shown in the map key and decision feed, plus the play, pause and restart button icons |
 | `frontend/js/main.js` | Entry point: runs simulations and handles playback, shortcuts, hover and selection |
 | `frontend/js/api.js` | Calls `/api/simulate` and checks the response |
 | `frontend/js/state.js` | Shared state and the start and end of the simulated day |
