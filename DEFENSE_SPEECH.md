@@ -1,0 +1,86 @@
+# Final Defense Speaking Script (14 Slides · ~12–14 Minutes)
+
+**Order of Speakers:**
+1. **Nurkin Aidar** — Slides 1–5 (~4 min)
+2. **Zhashkeyev Aikhan** — Slides 6–9 (~4 min)
+3. **Sultan Sakyp** — Slides 10–14 + Live Demo (~4.5 min)
+
+---
+
+## Part 1: Nurkin Aidar (Slides 1–5)
+
+### Slide 1 · Title
+> "Good morning/afternoon, Professor. I'm **Aidar**, and together with **Aikhan** and **Sultan**, our project is **Learning to Dispatch Rescued Food**—an AI system that learns how to match food donations to volunteer drivers."
+
+### Slide 2 · Team & Ownership
+> "We divided the codebase into three independent modules:
+> - **Sultan** built the FoodGo data pipeline, Gymnasium MDP simulator, and CP-SAT offline oracle.
+> - **I** built the heuristic baselines—Random, FCFS, Nearest Driver—and Tabular Q-Learning for 20-order benchmarks.
+> - **Aikhan** built the Pair-Scoring DQN, 30-seed evaluation suite, ablations, and charts."
+
+### Slide 3 · Broader Context
+> "Roughly **40%** of edible food in the US goes to waste, while **412 Food Rescue** in Pittsburgh has saved over **30 million pounds** since 2015.
+> Unlike Uber or DoorDash, volunteer drivers are unpaid, work short **4-hour shifts**, cannot be forced to reposition, and reject about **10%** of offers—so smarter dispatching directly saves more food without recruiting more drivers."
+
+### Slide 4 · Claims & Problem Statement
+> "Each donation arrives with coordinates, quantity (`1–3` units), a perishability flag, and a spoilage deadline.
+> Simple rules like *Nearest Driver* fail during rush hours because they are myopic—sending a driver to a non-urgent order now can leave a fresh-food burst unserved 10 minutes later.
+> Our claim is that a fixed-size **$k+1$ MDP** lets RL scale from 20 to 500 orders and learn when to defer non-urgent orders to rescue more fresh food."
+
+### Slide 5 · Comparative Literature Review
+> "We compare four streams of work:
+> - **Classical heuristics** (FCFS, Nearest Driver) run in real time, $O(N)$, but fail during rush-hour spikes.
+> - **Offline optimization** (Rubinstein 2020, CP-SAT) gives the theoretical upper bound, but needs full future knowledge—so it can't run live.
+> - **Volunteer AI** (Shi et al. 2020; RescueLens 2025) highlights volunteer unreliability, motivating our 10% rejection model.
+> - **RL Foundations** (Watkins & Dayan 1992; Mnih et al. 2015) give us Q-Learning and DQN, which we adapt with $k+1$ pair-scoring to handle changing fleet sizes. Now Aikhan will explain our method and main results."
+
+---
+
+## Part 2: Zhashkeyev Aikhan (Slides 6–9)
+
+### Slide 6 · MDP Formulation `(S, A, R, P)`
+> "Thanks, Aidar. We model dispatch as an MDP:
+> - **State $S$:** A 6-dimensional global context—time of day, rush-hour flag, pending fresh-order flag, free-driver ratio, current freshness, and slack—plus pair features for the **$k=5$ closest feasible drivers**.
+> - **Action $A$ ($k+1$):** Slots `0` to `4` assign a feasible driver under hard capacity, shift, and deadline checks; slot `5` performs a **non-blocking 10-minute deferral** so urgent fresh orders can go first.
+> - **Reward $R$:** `+1` per unit on time (with `+2` fresh priority bonus), `-15` if fresh food spoils (`-2` non-fresh), and `-0.05` per km or deferral."
+
+### Slide 7 · Pair-Scoring DQN Architecture
+> "A standard DQN with 50 fixed driver outputs fails because free drivers change every minute.
+> Our trick is a **shared Pair-Net** that scores each `(order, driver_i)` pair with global context, plus a **Wait-Net** for the deferral action—always outputting **$k+1$ Q-values** with invalid slots masked (`-1e9`).
+> We train with Double-DQN, Huber loss, soft Polyak updates ($\tau = 0.02$), and validation checkpointing—scaling from Tabular Q-Learning (20 orders, 800 episodes) to DQN (100 orders) and warm-start transfer to 500 orders."
+
+### Slide 8 · Experimental Design
+> "We use the real **FoodGo Test Dataset** from Zenodo: **500 orders** (89 perishable) and **50 drivers** in Pittsburgh, with Haversine travel times at `40 km/h + 4 min` service.
+> We test **Quiet**, **Busy** (rush-hour spikes), and **Mixed** regimes with `10%` driver rejections across **30 held-out seeds (1000–1029)**."
+
+### Slide 9 · 30-Seed Benchmark (100 Orders)
+> "Here are the 30-seed results on 100 orders:
+> - Offline **CP-SAT** is the upper bound at **96.16%** fresh on-time.
+> - **Pair-Scoring DQN** reaches **87.19%** fresh on-time, beating **Nearest Driver** (**50.99%**) by **+36.2 percentage points**.
+> - DQN also delivers faster (**61.5** vs. **64.1 minutes**) and drives fewer kilometers per unit (**9.87** vs. **10.44 km**). Now Sultan will break down regimes, ablations, critique, and the live demo."
+
+---
+
+## Part 3: Sultan Sakyp (Slides 10–14)
+
+### Slide 10 · Quiet vs. Busy Hour Regimes
+> "Thanks, Aikhan. Splitting the 100-order day by congestion shows *why* RL helps:
+> - In **Quiet Hours**, Nearest Driver gets **75.21%**, while **DQN reaches 91.21%** (**+16 pp**), closing in on CP-SAT (**99.29%**).
+> - In **Busy Hours**, Nearest Driver collapses to **39.66%**, whereas **DQN holds 82.78%** (**+43.1 pp**), cutting food waste (`47.43` vs. `51.13` units) and cutting the CP-SAT gap (`2.97%` vs. `5.09%`)."
+
+### Slide 11 · Ablation & Scaling (`20 → 500` Orders)
+> "On the left, our remove-one-part ablation proves the agent actually learned urgency: removing the freshness feature drops DQN from **87.19%** to **70.16%**, and removing the spoilage penalty drops it to **57.70%** (as its deferral rate falls from `66.5%` to `33.1%`).
+> On the right, across scales: on 20 orders Tabular Q-Learning hits **85.81%**, and on 500 orders warm-started DQN keeps **65.39%** vs. Nearest Driver's **26.41%** (**+39 pp**) while reducing total waste."
+
+### Slide 12 · Critical Reflection (Flaws & Limitations)
+> "To be transparent about limitations:
+> 1. **Fresh vs. Non-Fresh Trade-Off:** Deferring non-fresh orders rescues `+36.2%` more fresh food on 100 orders, but slightly increases non-fresh waste (`32.03` vs. `30.90` units).
+> 2. **Coarse Tabular State Space:** On 20 orders, 192-state Q-Learning rescues `85.81%` fresh food but wastes `8.57` vs. `5.50` total units.
+> 3. **Multi-Stop Batching Gap:** Single-order dispatch still trails CP-SAT (`87.19%` vs. `96.16%`) because CP-SAT schedules across known future arrivals.
+> 4. **Simulator Assumptions:** Synthetic rush spikes and uniform 10% rejections simplify real volunteer behavior."
+
+### Slide 13 · Ethics & Safety (LO7)
+> "For real-world deployment, distance penalties (`-0.05/km`) risk **starving distant shelters**, and learned policies can **burn out reliable volunteers**. We recommend neighborhood fairness quotas, driver dispatch caps, and keeping human coordinators in the loop."
+
+### Slide 14 · Live Code Demo
+> "Finally, here is our live demo (`run_demo.py`), which runs any parameter combination in under 2 seconds using saved checkpoints—and we also built a standalone executable and a split-screen Pittsburgh map visualizer. Let's run it now with any parameters you'd like to test."
