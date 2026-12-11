@@ -3,101 +3,147 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Food Rescue Dispatch Visualizer</title>
+  <title>Food Rescue Dispatch Command Center</title>
   <style>
     :root {
-      --bg: #f6f4ee;
+      --bg: #f4f2ec;
       --panel: #ffffff;
       --forest: #14281d;
+      --navy: #1b365d;
       --teal: #2a9d8f;
       --terra: #e76f51;
-      --amber: #e9c46a;
-      --muted: #6c757d;
+      --amber: #d97706;
+      --red: #dc2626;
+      --muted: #64748b;
       --border: #ddd8cc;
     }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--forest); display: flex; height: 100vh; overflow: hidden; }
     aside {
-      width: 320px; background: var(--panel); border-right: 1px solid var(--border);
-      padding: 18px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto;
+      width: 315px; background: var(--panel); border-right: 1px solid var(--border);
+      padding: 16px; display: flex; flex-direction: column; gap: 11px; overflow-y: auto;
     }
-    h1 { font-size: 18px; margin: 0; color: var(--forest); }
-    .subtitle { font-size: 12px; color: var(--muted); margin-top: 2px; }
-    .control-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    label { font-size: 11px; font-weight: 600; color: var(--muted); display: block; margin-bottom: 3px; }
+    h1 { font-size: 17px; margin: 0; color: var(--forest); letter-spacing: -0.2px; }
+    .subtitle { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .control-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    label { font-size: 10.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; display: block; margin-bottom: 3px; }
     select, input {
       width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px;
-      font-size: 13px; background: #faf9f5;
+      font-size: 12.5px; background: #faf9f5; color: var(--forest);
     }
     button {
       background: var(--forest); color: #fff; border: none; border-radius: 6px;
-      padding: 9px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
+      padding: 8px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer;
     }
     button:hover { opacity: 0.92; }
     button.secondary { background: var(--teal); }
+    button.ghost { background: #e8e5dc; color: var(--forest); }
     .metric-card {
-      background: #faf9f5; border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+      background: #faf9f5; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
     }
-    .metric-card h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
-    .metric-row { display: flex; justify-content: space-between; font-size: 13px; margin: 3px 0; }
-    .metric-row strong { color: var(--forest); }
-    main { flex: 1; display: flex; flex-direction: column; padding: 16px; gap: 12px; }
+    .metric-card h3 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); display: flex; justify-content: space-between; }
+    .metric-row { display: flex; justify-content: space-between; font-size: 12.5px; margin: 3px 0; }
+    .metric-row strong { color: var(--forest); font-variant-numeric: tabular-nums; }
+    .feed-box {
+      flex: 1; min-height: 130px; background: #faf9f5; border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 10px; overflow-y: auto; font-size: 11.5px;
+    }
+    .feed-box h3 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; color: var(--muted); }
+    .feed-item { padding: 3px 0; border-bottom: 1px dashed #e5e0d5; display: flex; justify-content: space-between; gap: 6px; }
+    .badge { padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: 700; }
+    .badge.defer { background: #fef3c7; color: #92400e; }
+    .badge.nearest { background: #dbeafe; color: #1e40af; }
+    .badge.alt { background: #d1fae5; color: #065f46; }
+    .badge.rej { background: #fee2e2; color: #991b1b; }
+    main { flex: 1; display: flex; flex-direction: column; padding: 14px; gap: 10px; min-width: 0; }
     .topbar {
-      display: flex; align-items: center; justify-content: space-between;
-      background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 16px;
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 8px 14px;
     }
-    .playback { display: flex; align-items: center; gap: 10px; }
-    .clock { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--forest); min-width: 72px; }
-    .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); align-items: center; }
-    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 4px; }
-    .sq { width: 10px; height: 10px; display: inline-block; margin-right: 4px; }
-    .canvas-wrap {
-      flex: 1; background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
-      position: relative; overflow: hidden;
+    .playback { display: flex; align-items: center; gap: 9px; }
+    .clock { font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--forest); min-width: 64px; }
+    .legend { display: flex; gap: 11px; font-size: 11.5px; color: var(--muted); align-items: center; flex-wrap: wrap; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+    .sq { width: 9px; height: 9px; display: inline-block; margin-right: 4px; }
+    .arena { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 0; }
+    .arena.single { grid-template-columns: 1fr; }
+    .map-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      display: flex; flex-direction: column; overflow: hidden; position: relative; min-height: 0;
     }
+    .map-head {
+      padding: 8px 12px; border-bottom: 1px solid var(--border); background: #faf9f5;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .map-title { font-size: 13px; font-weight: 700; color: var(--forest); }
+    .live-pills { display: flex; gap: 6px; font-size: 11px; font-weight: 600; }
+    .pill { padding: 2px 7px; border-radius: 99px; background: #eef2f6; color: var(--navy); font-variant-numeric: tabular-nums; }
+    .pill.good { background: #dcfce7; color: #166534; }
+    .pill.bad { background: #fee2e2; color: #991b1b; }
+    .canvas-wrap { flex: 1; position: relative; min-height: 0; }
     canvas { width: 100%; height: 100%; display: block; }
+    .tooltip {
+      position: fixed; pointer-events: none; background: rgba(20, 40, 29, 0.94); color: #fff;
+      padding: 6px 9px; border-radius: 6px; font-size: 11.5px; display: none; z-index: 50;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.18); line-height: 1.4;
+    }
   </style>
 </head>
 <body>
   <aside>
     <div>
-      <h1>Food Rescue Dispatch</h1>
-      <div class="subtitle">Live Agent &amp; Volunteer Visualizer (Pittsburgh / FoodGo)</div>
+      <h1>Food Rescue Command Center</h1>
+      <div class="subtitle">Pittsburgh FoodGo · Live Robot / Driver Arena</div>
     </div>
 
-    <div>
-      <label>RL / Dispatch Policy</label>
-      <select id="policy">
-        <option value="dqn" selected>Pair-Scoring DQN</option>
-        <option value="q_learning">Tabular Q-Learning</option>
-        <option value="nearest">Nearest Driver</option>
-        <option value="fcfs">FCFS</option>
-        <option value="random">Random</option>
-      </select>
+    <div class="control-grid">
+      <div>
+        <label>RL / Policy</label>
+        <select id="policy">
+          <option value="dqn" selected>Pair-Scoring DQN</option>
+          <option value="q_learning">Tabular Q-Learning</option>
+          <option value="fcfs">FCFS</option>
+          <option value="random">Random</option>
+        </select>
+      </div>
+      <div>
+        <label>View Mode</label>
+        <select id="viewMode">
+          <option value="split" selected>Split Arena</option>
+          <option value="single">Single Focus</option>
+        </select>
+      </div>
     </div>
 
     <div class="control-grid">
       <div><label>Orders</label><input id="orders" type="number" value="100" min="10" max="500" /></div>
       <div><label>Drivers</label><input id="drivers" type="number" value="20" min="3" max="50" /></div>
       <div><label>Top-k</label><input id="k" type="number" value="5" min="1" max="15" /></div>
-      <div><label>Seed</label><input id="seed" type="number" value="42" /></div>
+      <div><label>Seed</label><input id="seed" type="number" value="1002" /></div>
       <div><label>Fresh Penalty</label><input id="fresh_penalty" type="number" value="-15" step="1" /></div>
       <div><label>Reject Prob</label><input id="reject_prob" type="number" value="0.1" step="0.05" min="0" max="0.9" /></div>
     </div>
 
-    <div>
-      <label>Arrival Regime</label>
-      <select id="regime">
-        <option value="mixed" selected>Mixed (Moderate Peaks)</option>
-        <option value="quiet">Quiet (Uniform)</option>
-        <option value="busy">Busy (Rush Spikes)</option>
-      </select>
+    <div class="control-grid">
+      <div>
+        <label>Regime</label>
+        <select id="regime">
+          <option value="mixed" selected>Mixed Peaks</option>
+          <option value="quiet">Quiet Uniform</option>
+          <option value="busy">Busy Rush</option>
+        </select>
+      </div>
+      <div style="display:flex;align-items:flex-end;">
+        <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
+          <input id="showSpoiled" type="checkbox" checked style="width:auto;" /> Keep Spoiled ✕
+        </label>
+      </div>
     </div>
 
     <button id="runBtn">Run Simulation</button>
 
     <div class="metric-card" id="selectedMetrics">
-      <h3>Selected Policy</h3>
+      <h3>Selected Policy <span style="color:var(--terra)">●</span></h3>
       <div class="metric-row"><span>Fresh On-Time</span><strong>-</strong></div>
       <div class="metric-row"><span>Food Wasted</span><strong>-</strong></div>
       <div class="metric-row"><span>Avg Delivery</span><strong>-</strong></div>
@@ -105,11 +151,16 @@
     </div>
 
     <div class="metric-card" id="baselineMetrics">
-      <h3>Nearest Driver (Baseline)</h3>
+      <h3>Nearest Driver <span style="color:var(--navy)">●</span></h3>
       <div class="metric-row"><span>Fresh On-Time</span><strong>-</strong></div>
       <div class="metric-row"><span>Food Wasted</span><strong>-</strong></div>
       <div class="metric-row"><span>Avg Delivery</span><strong>-</strong></div>
       <div class="metric-row"><span>Km / Unit</span><strong>-</strong></div>
+    </div>
+
+    <div class="feed-box">
+      <h3>Live Policy Decisions</h3>
+      <div id="decisionFeed"></div>
     </div>
   </aside>
 
@@ -117,48 +168,75 @@
     <div class="topbar">
       <div class="playback">
         <button id="playBtn" class="secondary">Pause</button>
+        <button id="resetBtn" class="ghost">08:00</button>
         <span class="clock" id="clock">08:00</span>
-        <input id="scrubber" type="range" min="480" max="1080" value="480" style="width: 240px;" />
-        <select id="speed" style="width: 80px;">
-          <option value="0.25">1x</option>
-          <option value="0.6" selected>3x</option>
-          <option value="1.5">8x</option>
-          <option value="3.0">15x</option>
+        <input id="scrubber" type="range" min="480" max="1080" value="480" style="width: 210px;" />
+        <select id="speed" style="width: 72px;">
+          <option value="0.2">1x</option>
+          <option value="0.5" selected>3x</option>
+          <option value="1.2">8x</option>
+          <option value="2.5">15x</option>
         </select>
       </div>
       <div class="legend">
-        <span><span class="dot" style="background:#2a9d8f"></span>Idle Driver</span>
-        <span><span class="dot" style="background:#e9c46a"></span>To Pickup</span>
+        <span><span class="dot" style="background:#2a9d8f"></span>Idle Robot</span>
+        <span><span class="dot" style="background:#d97706"></span>To Pickup</span>
         <span><span class="dot" style="background:#14281d"></span>Delivering</span>
-        <span><span class="sq" style="background:#e76f51"></span>Fresh Order</span>
-        <span><span class="sq" style="background:#6c757d"></span>Non-Fresh</span>
+        <span><span class="sq" style="background:#e76f51"></span>Fresh</span>
+        <span><span class="sq" style="background:#64748b"></span>Non-Fresh</span>
+        <span style="color:#dc2626;font-weight:700;">✕ Spoiled</span>
       </div>
     </div>
 
-    <div class="canvas-wrap">
-      <canvas id="mapCanvas"></canvas>
+    <div class="arena" id="arena">
+      <div class="map-card" id="leftCard">
+        <div class="map-head">
+          <span class="map-title" id="leftTitle">Pair-Scoring DQN</span>
+          <div class="live-pills" id="leftPills"></div>
+        </div>
+        <div class="canvas-wrap"><canvas id="canvasLeft"></canvas></div>
+      </div>
+
+      <div class="map-card" id="rightCard">
+        <div class="map-head">
+          <span class="map-title">Nearest Driver (Greedy Baseline)</span>
+          <div class="live-pills" id="rightPills"></div>
+        </div>
+        <div class="canvas-wrap"><canvas id="canvasRight"></canvas></div>
+      </div>
     </div>
   </main>
 
+  <div class="tooltip" id="tooltip"></div>
+
   <script>
-    const canvas = document.getElementById("mapCanvas");
-    const ctx = canvas.getContext("2d");
+    const canvasL = document.getElementById("canvasLeft");
+    const canvasR = document.getElementById("canvasRight");
+    const ctxL = canvasL.getContext("2d");
+    const ctxR = canvasR.getContext("2d");
     const scrubber = document.getElementById("scrubber");
     const clockEl = document.getElementById("clock");
     const playBtn = document.getElementById("playBtn");
+    const tooltip = document.getElementById("tooltip");
 
-    let simData = null;
+    let selectedData = null;
+    let baselineData = null;
+    let sharedBounds = null;
     let simTime = 480;
     let playing = true;
+    let hoverHitboxes = { left: [], right: [] };
 
-    function resize() {
-      const rect = canvas.parentElement.getBoundingClientRect();
-      canvas.width = rect.width * devicePixelRatio;
-      canvas.height = rect.height * devicePixelRatio;
+    function resizeOne(cv, ctx) {
+      const rect = cv.parentElement.getBoundingClientRect();
+      cv.width = Math.max(10, rect.width * devicePixelRatio);
+      cv.height = Math.max(10, rect.height * devicePixelRatio);
       ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
     }
-    window.addEventListener("resize", resize);
-    resize();
+    function resizeAll() {
+      resizeOne(canvasL, ctxL);
+      resizeOne(canvasR, ctxR);
+    }
+    window.addEventListener("resize", resizeAll);
 
     function formatTime(mins) {
       const h = Math.floor(mins / 60);
@@ -166,10 +244,9 @@
       return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
     }
 
-    function renderMetrics(elId, title, m) {
-      const el = document.getElementById(elId);
-      el.innerHTML = `
-        <h3>${title}</h3>
+    function renderMetrics(elId, title, dotColor, m) {
+      document.getElementById(elId).innerHTML = `
+        <h3>${title} <span style="color:${dotColor}">●</span></h3>
         <div class="metric-row"><span>Fresh On-Time</span><strong>${m.fresh_on_time_pct}%</strong></div>
         <div class="metric-row"><span>Food Wasted</span><strong>${m.food_wasted_units} units</strong></div>
         <div class="metric-row"><span>Avg Delivery</span><strong>${m.avg_delivery_time_min} min</strong></div>
@@ -190,71 +267,121 @@
       });
       const res = await fetch(`/api/simulate?${params.toString()}`);
       const json = await res.json();
-      simData = json.selected;
-      renderMetrics("selectedMetrics", `${simData.policy.toUpperCase()} (Active)`, simData.metrics);
-      renderMetrics("baselineMetrics", "Nearest Driver (Baseline)", json.baseline.metrics);
+      selectedData = json.selected;
+      baselineData = json.baseline;
+
+      const lats = selectedData.orders.flatMap(o => [o.p_lat, o.d_lat]).concat(selectedData.drivers.map(d => d.s_lat));
+      const lons = selectedData.orders.flatMap(o => [o.p_lon, o.d_lon]).concat(selectedData.drivers.map(d => d.s_lon));
+      sharedBounds = {
+        minLat: Math.min(...lats), maxLat: Math.max(...lats),
+        minLon: Math.min(...lons), maxLon: Math.max(...lons),
+      };
+
+      const labelMap = { dqn: "Pair-Scoring DQN", q_learning: "Tabular Q-Learning", fcfs: "FCFS", random: "Random" };
+      const title = labelMap[selectedData.policy] || selectedData.policy.toUpperCase();
+      document.getElementById("leftTitle").textContent = title;
+      renderMetrics("selectedMetrics", title, "#e76f51", selectedData.metrics);
+      renderMetrics("baselineMetrics", "Nearest Driver", "#1b365d", baselineData.metrics);
+
       simTime = 480;
       playing = true;
       playBtn.textContent = "Pause";
+      resizeAll();
     }
 
     function project(lat, lon, bounds, w, h) {
-      const pad = 42;
+      const pad = 28;
       const x = pad + ((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon || 1)) * (w - 2 * pad);
       const y = h - pad - ((lat - bounds.minLat) / (bounds.maxLat - bounds.minLat || 1)) * (h - 2 * pad);
       return [x, y];
     }
 
-    function draw() {
-      const w = canvas.clientWidth;
-      const h = canvas.clientHeight;
+    function drawPanel(cv, ctx, data, pillsId, sideKey) {
+      const w = cv.clientWidth;
+      const h = cv.clientHeight;
       ctx.clearRect(0, 0, w, h);
 
-      // Subtle city grid
-      ctx.strokeStyle = "#eeeae0";
+      ctx.strokeStyle = "#efeae0";
       ctx.lineWidth = 1;
-      for (let gx = 40; gx < w; gx += 60) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke(); }
-      for (let gy = 40; gy < h; gy += 60) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke(); }
+      for (let gx = 40; gx < w; gx += 55) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke(); }
+      for (let gy = 40; gy < h; gy += 55) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke(); }
 
-      if (!simData) return;
+      if (!data || !sharedBounds) return;
 
-      const lats = simData.orders.flatMap(o => [o.p_lat, o.d_lat]).concat(simData.drivers.map(d => d.s_lat));
-      const lons = simData.orders.flatMap(o => [o.p_lon, o.d_lon]).concat(simData.drivers.map(d => d.s_lon));
-      const bounds = {
-        minLat: Math.min(...lats), maxLat: Math.max(...lats),
-        minLon: Math.min(...lons), maxLon: Math.max(...lons),
-      };
+      const keepSpoiled = document.getElementById("showSpoiled").checked;
+      const hits = [];
+      let freshRescued = 0, freshSpoiled = 0, waitingCount = 0, activeRobots = 0;
 
-      // Draw active / recent orders
-      for (const o of simData.orders) {
+      // Orders
+      for (const o of data.orders) {
         if (o.arrival > simTime) continue;
-        const outcome = simData.outcomes[o.id];
-        const finished = outcome && outcome.delivery_time && simTime >= outcome.delivery_time;
-        const spoiled = (!finished && simTime > o.deadline);
-        if (finished && simTime - outcome.delivery_time > 20) continue;
-        if (spoiled && simTime - o.deadline > 20) continue;
+        const out = data.outcomes[o.id];
+        const delivered = out && out.status === "delivered" && out.delivery_time && simTime >= out.delivery_time;
+        const expTime = out ? out.expire_time : o.deadline;
+        const spoiled = !delivered && simTime >= expTime && (out ? out.status !== "delivered" : true);
 
-        const [px, py] = project(o.p_lat, o.p_lon, bounds, w, h);
-        const [dx, dy] = project(o.d_lat, o.d_lon, bounds, w, h);
+        if (delivered && o.fresh) freshRescued++;
+        if (spoiled && o.fresh) freshSpoiled++;
+        if (!delivered && !spoiled) waitingCount++;
 
-        if (!finished && !spoiled) {
-          ctx.strokeStyle = "rgba(108,117,125,0.18)";
-          ctx.setLineDash([4, 4]);
+        if (delivered && simTime - out.delivery_time > 14) continue;
+        if (spoiled && !keepSpoiled && simTime - expTime > 18) continue;
+
+        const [px, py] = project(o.p_lat, o.p_lon, sharedBounds, w, h);
+        const [dx, dy] = project(o.d_lat, o.d_lon, sharedBounds, w, h);
+
+        if (!delivered && !spoiled) {
+          ctx.strokeStyle = o.fresh ? "rgba(231,111,81,0.22)" : "rgba(100,116,139,0.14)";
+          ctx.setLineDash([3, 3]);
           ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(dx, dy); ctx.stroke();
           ctx.setLineDash([]);
+
+          // Check if deferred at simTime
+          const deferred = (data.wait_intervals || []).some(wi => wi.order_id === o.id && simTime >= wi.start && simTime <= wi.end);
+          if (deferred) {
+            ctx.beginPath();
+            ctx.arc(px, py, 9, 0, Math.PI * 2);
+            ctx.strokeStyle = "#d97706";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+
+          // Countdown arc for fresh orders
+          if (o.fresh) {
+            const frac = Math.max(0, Math.min(1, (expTime - simTime) / Math.max(1, expTime - o.arrival)));
+            ctx.beginPath();
+            ctx.arc(px, py, 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+            ctx.strokeStyle = "#e76f51";
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+          }
         }
 
-        ctx.fillStyle = finished ? "#2a9d8f" : (spoiled ? "#d62828" : (o.fresh ? "#e76f51" : "#6c757d"));
-        ctx.fillRect(px - 5, py - 5, 10, 10);
+        if (spoiled && o.fresh) {
+          ctx.strokeStyle = "#dc2626";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(px - 4.5, py - 4.5); ctx.lineTo(px + 4.5, py + 4.5);
+          ctx.moveTo(px + 4.5, py - 4.5); ctx.lineTo(px - 4.5, py + 4.5);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = delivered ? "#2a9d8f" : (spoiled ? "#94a3b8" : (o.fresh ? "#e76f51" : "#64748b"));
+          ctx.fillRect(px - 4, py - 4, 8, 8);
+        }
+
+        hits.push({
+          x: px, y: py, r: 9,
+          label: `Order #${o.id} (${o.fresh ? "FRESH" : "Non-fresh"}, Qty ${o.qty}) · ${delivered ? "Delivered" : (spoiled ? "Spoiled/Expired" : "Pending")}`
+        });
       }
 
-      // Draw volunteer drivers ("robots")
-      for (const d of simData.drivers) {
+      // Drivers ("Robots")
+      for (const d of data.drivers) {
         const onShift = simTime >= d.avail_start && simTime <= d.avail_end;
-        let lat = d.s_lat, lon = d.s_lon, state = onShift ? "idle" : "off";
+        let lat = d.s_lat, lon = d.s_lon, state = onShift ? "idle" : "off", angle = 0;
 
-        // Find latest trip <= simTime
-        const dTrips = simData.trips.filter(t => t.driver_id === d.id && t.start_time <= simTime);
+        const dTrips = data.trips.filter(t => t.driver_id === d.id && t.start_time <= simTime);
+        let activeTrip = null;
         if (dTrips.length > 0) {
           const last = dTrips[dTrips.length - 1];
           if (simTime < last.pickup_time) {
@@ -262,65 +389,138 @@
             lat = last.s_lat + u * (last.p_lat - last.s_lat);
             lon = last.s_lon + u * (last.p_lon - last.s_lon);
             state = "pickup";
+            activeTrip = last;
           } else if (simTime < last.end_time) {
             const u = (simTime - last.pickup_time) / Math.max(1, last.end_time - last.pickup_time);
             lat = last.p_lat + u * (last.d_lat - last.p_lat);
             lon = last.p_lon + u * (last.d_lon - last.p_lon);
             state = "delivering";
+            activeTrip = last;
           } else {
             lat = last.d_lat;
             lon = last.d_lon;
           }
         }
+        if (state === "pickup" || state === "delivering") activeRobots++;
 
-        const [x, y] = project(lat, lon, bounds, w, h);
-        if (state === "pickup" || state === "delivering") {
-          const last = dTrips[dTrips.length - 1];
-          const [tx, ty] = project(
-            state === "pickup" ? last.p_lat : last.d_lat,
-            state === "pickup" ? last.p_lon : last.d_lon,
-            bounds, w, h
-          );
-          ctx.strokeStyle = state === "pickup" ? "#e9c46a" : "#14281d";
+        const [x, y] = project(lat, lon, sharedBounds, w, h);
+        if (activeTrip) {
+          const tLat = state === "pickup" ? activeTrip.p_lat : activeTrip.d_lat;
+          const tLon = state === "pickup" ? activeTrip.p_lon : activeTrip.d_lon;
+          const [tx, ty] = project(tLat, tLon, sharedBounds, w, h);
+          angle = Math.atan2(ty - y, tx - x);
+          ctx.strokeStyle = state === "pickup" ? "#d97706" : "#14281d";
           ctx.lineWidth = 2;
           ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke();
         }
 
-        ctx.beginPath();
-        ctx.arc(x, y, state === "off" ? 5 : 8, 0, Math.PI * 2);
-        ctx.fillStyle = state === "idle" ? "#2a9d8f" : (state === "pickup" ? "#e9c46a" : (state === "delivering" ? "#14281d" : "#ccc"));
-        ctx.fill();
-        ctx.strokeStyle = "#fff";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
+        // Directional robot/vehicle marker
+        ctx.save();
+        ctx.translate(x, y);
+        if (state === "pickup" || state === "delivering") {
+          ctx.rotate(angle);
+          ctx.beginPath();
+          ctx.moveTo(9, 0);
+          ctx.lineTo(-6, -6);
+          ctx.lineTo(-3, 0);
+          ctx.lineTo(-6, 6);
+          ctx.closePath();
+          ctx.fillStyle = state === "pickup" ? "#d97706" : "#14281d";
+          ctx.fill();
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(0, 0, state === "off" ? 4.5 : 7, 0, Math.PI * 2);
+          ctx.fillStyle = state === "idle" ? "#2a9d8f" : "#cbd5e1";
+          ctx.fill();
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        }
+        ctx.restore();
 
         if (state !== "off") {
-          ctx.fillStyle = "#14281d";
-          ctx.font = "10px sans-serif";
-          ctx.fillText(`D${d.id}`, x + 10, y + 3);
+          ctx.fillStyle = "#1e293b";
+          ctx.font = "bold 9.5px sans-serif";
+          ctx.fillText(`D${d.id}`, x + 9, y + 3);
         }
+
+        hits.push({
+          x, y, r: 10,
+          label: `Driver D${d.id} (Cap ${d.cap}) · ${state.toUpperCase()}${activeTrip ? ` (Order #${activeTrip.order_id})` : ""}`
+        });
       }
+
+      hoverHitboxes[sideKey] = hits;
+      document.getElementById(pillsId).innerHTML = `
+        <span class="pill good">Fresh OK: ${freshRescued}</span>
+        <span class="pill bad">Spoiled: ${freshSpoiled}</span>
+        <span class="pill">Busy: ${activeRobots}/${data.drivers.length}</span>
+        <span class="pill">Queue: ${waitingCount}</span>
+      `;
+    }
+
+    function updateDecisionFeed() {
+      if (!selectedData || !selectedData.decision_events) return;
+      const recent = selectedData.decision_events.filter(e => e.time <= simTime).slice(-12).reverse();
+      document.getElementById("decisionFeed").innerHTML = recent.map(e => {
+        const cls = e.action_type === "defer" ? "defer" : (e.action_type === "nearest" ? "nearest" : (e.action_type === "alt_driver" ? "alt" : "rej"));
+        const txt = e.action_type === "defer" ? "DEFER +10m" : (e.action_type === "nearest" ? `D${e.driver_id} (Slot 0)` : (e.action_type === "alt_driver" ? `D${e.driver_id} (Alt)` : `D${e.driver_id} REJ`));
+        return `<div class="feed-item">
+          <span><strong>${formatTime(e.time)}</strong> #${e.order_id} ${e.fresh ? "🍓" : "📦"}</span>
+          <span class="badge ${cls}">${txt}</span>
+        </div>`;
+      }).join("");
     }
 
     function tick() {
-      if (playing && simData) {
-        const spd = parseFloat(document.getElementById("speed").value);
-        simTime += spd;
+      if (playing && selectedData) {
+        simTime += parseFloat(document.getElementById("speed").value);
         if (simTime > 1080) simTime = 480;
         scrubber.value = simTime;
       }
       clockEl.textContent = formatTime(simTime);
-      draw();
+      drawPanel(canvasL, ctxL, selectedData, "leftPills", "left");
+      if (document.getElementById("viewMode").value === "split") {
+        drawPanel(canvasR, ctxR, baselineData, "rightPills", "right");
+      }
+      updateDecisionFeed();
       requestAnimationFrame(tick);
     }
+
+    function attachHover(cv, sideKey) {
+      cv.addEventListener("mousemove", (ev) => {
+        const rect = cv.getBoundingClientRect();
+        const mx = ev.clientX - rect.left;
+        const my = ev.clientY - rect.top;
+        const hit = (hoverHitboxes[sideKey] || []).find(h => Math.hypot(h.x - mx, h.y - my) <= h.r);
+        if (hit) {
+          tooltip.style.display = "block";
+          tooltip.style.left = `${ev.clientX + 12}px`;
+          tooltip.style.top = `${ev.clientY + 12}px`;
+          tooltip.textContent = hit.label;
+        } else {
+          tooltip.style.display = "none";
+        }
+      });
+      cv.addEventListener("mouseleave", () => { tooltip.style.display = "none"; });
+    }
+    attachHover(canvasL, "left");
+    attachHover(canvasR, "right");
 
     playBtn.addEventListener("click", () => {
       playing = !playing;
       playBtn.textContent = playing ? "Pause" : "Play";
     });
-    scrubber.addEventListener("input", () => {
-      simTime = parseFloat(scrubber.value);
-      clockEl.textContent = formatTime(simTime);
+    document.getElementById("resetBtn").addEventListener("click", () => { simTime = 480; });
+    scrubber.addEventListener("input", () => { simTime = parseFloat(scrubber.value); });
+    document.getElementById("viewMode").addEventListener("change", (e) => {
+      const split = e.target.value === "split";
+      document.getElementById("arena").classList.toggle("single", !split);
+      document.getElementById("rightCard").style.display = split ? "flex" : "none";
+      setTimeout(resizeAll, 20);
     });
     document.getElementById("runBtn").addEventListener("click", loadSimulation);
 

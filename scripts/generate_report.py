@@ -150,8 +150,8 @@ def build_report(output_path: str = "SakypP1.pdf") -> None:
         ["FCFS / Nearest Driver", "No", "Yes", "O(N) fast, zero training; fails during rush-hour congestion bursts."],
         ["FoodGo Offline MILP/CP-SAT\n(Rubinstein 2020)", "Yes (Full)", "No", "Theoretical upper bound; requires full future knowledge of all arrivals."],
         ["Volunteer Dispatch AI\n(Shi et al. AAAI 2020)", "Yes", "Yes", "Models volunteer reliability; assumes structured historical demand."],
-        ["RescueLens\n(Raman et al. 2025)", "Contextual", "Yes", "LLM-powered triage on volunteer feedback; focuses on text/triage, not routing."],
-        ["Q-Learning & DQN\n(Watkins 1992; Mnih 2015)", "Yes (Learned)", "Yes", "Learns long-term value; standard DQN fails on variable action sets -> solved via k+1 scoring."],
+        ["RescueLens\n(Raman et al. 2025)", "Contextual", "Yes", "LLM triage on volunteer feedback; focuses on text, not routing."],
+        ["Q-Learning & DQN\n(Watkins 1992; Mnih 2015)", "Yes (Learned)", "Yes", "Learns long-term value; variable fleet solved via k+1 pair-scoring."],
     ]
     story.append(_styled_table(lit_data, [1.6 * inch, 0.85 * inch, 0.8 * inch, 3.85 * inch]))
 
@@ -160,15 +160,15 @@ def build_report(output_path: str = "SakypP1.pdf") -> None:
     story.append(
         Paragraph(
             "<b>MDP Tuple (S, A, R, P):</b><br/>"
-            "• <b>State S:</b> Current time, pending queue length, free driver ratio, and for each of the <i>k=5</i> closest feasible drivers: "
-            "normalized pickup distance, remaining vehicle capacity ratio, slack time before spoilage, freshness flag, and remaining shift time.<br/>"
-            "• <b>Action Space A (k+1):</b> Actions 0..k-1 assign the current order to the <i>i</i>-th closest feasible driver (satisfying capacity, shift, and deadline); "
-            "action <i>k</i> waits 5 minutes.<br/>"
-            "• <b>Reward R:</b> +1.0 per unit delivered on time, -15.0 if a fresh/perishable order spoils (-2.0 for non-perishable), "
-            "-0.05 per km driven, and -0.05 per wait step.<br/>"
+            "• <b>State S:</b> 6-dim global context (time of day, rush-hour indicator, pending fresh-order flag, free driver ratio, "
+            "current freshness flag, normalized slack) + 6-dim pair features for each of the <i>k=5</i> closest feasible drivers.<br/>"
+            "• <b>Action Space A (k+1):</b> Actions 0..k-1 assign the current order to the <i>i</i>-th closest feasible driver; "
+            "action <i>k</i> performs a <b>non-blocking 10-minute deferral</b> (pushing the order's ready time forward so urgent fresh donations take priority).<br/>"
+            "• <b>Reward R:</b> +1.0/unit on time (+2.0/unit fresh priority bonus), -15.0 fresh spoilage (-2.0 non-fresh), "
+            "-0.05/km driven, and -0.05 per deferral.<br/>"
             "• <b>Pair-Scoring DQN:</b> A shared MLP scores each (order, driver_i) pair concatenated with global state features, "
             "while a separate wait-head scores action <i>k</i>. Trained with Double-DQN, Huber loss, Soft Polyak target updates (tau=0.02), "
-            "and action masking for invalid slots.",
+            "validation checkpoint selection (seeds 900–909), and warm-start transfer from 100 to 500 orders.",
             body,
         )
     )
@@ -211,28 +211,34 @@ def build_report(output_path: str = "SakypP1.pdf") -> None:
     story.append(_styled_table(table_rows, [0.5 * inch, 1.3 * inch, 1.15 * inch, 1.05 * inch, 1.05 * inch, 0.9 * inch, 1.15 * inch]))
     story.append(Spacer(1, 8))
 
-    for chart_file, caption in [
-        ("results/charts/main_comparison_100.png", "Figure 1: 30-Seed Comparison on 100 Orders (20 Drivers)."),
-        ("results/charts/regime_quiet_vs_busy.png", "Figure 2: Quiet vs. Busy Hour Regime Breakdown (100 Orders)."),
-        ("results/charts/ablation_study.png", "Figure 3: Remove-One-Part Ablation Study (100 Orders, 30 Seeds)."),
+    for chart_file, caption, w_in, h_in in [
+        ("results/charts/main_comparison_100.png", "Figure 1: 30-Seed Comparison on 100 Orders (20 Drivers).", 6.5, 2.0),
+        ("results/charts/spatial_dispatch_map.png", "Figure 2: Pittsburgh Spatial Dispatch Map (Seed 1002: Nearest Driver vs. Pair-Scoring DQN).", 6.5, 2.7),
+        ("results/charts/rush_hour_and_behavior.png", "Figure 3: Rush-Hour Arrival/Spoilage Dynamics & Learned Strategic Deferral Behavior.", 6.5, 2.3),
+        ("results/charts/regime_quiet_vs_busy.png", "Figure 4: Quiet vs. Busy Hour Regime Breakdown (100 Orders, 30 Seeds).", 5.2, 2.85),
+        ("results/charts/ablation_study.png", "Figure 5: Remove-One-Part Ablation Study (100 Orders, 30 Seeds).", 6.3, 2.4),
     ]:
         if os.path.exists(chart_file):
-            story.append(Image(chart_file, width=6.4 * inch, height=2.45 * inch))
+            story.append(Image(chart_file, width=w_in * inch, height=h_in * inch))
             story.append(Paragraph(f"<i>{caption}</i>", ParagraphStyle("Cap", parent=body, fontSize=8.5, alignment=1)))
             story.append(Spacer(1, 4))
 
-    story.append(Paragraph("6.2 Honest Critique, Failure Modes & Why RL Ties/Trails Greedy", h2))
+    story.append(Paragraph("6.2 Key Findings, Honest Critique & Remaining Limitations", h2))
     story.append(
         Paragraph(
-            "A rigorous critique reveals three important findings rather than overclaiming RL superiority:<br/>"
-            "1. <b>Why Nearest Driver is a Strong Baseline:</b> On 100 orders (mixed regime), Nearest Driver achieves <b>77.70% ± 12.68%</b> "
-            "fresh on-time delivery vs. Pair-Scoring DQN's <b>77.44% ± 12.93%</b>. In quiet hours, Nearest Driver reaches <b>92.95%</b> "
-            "(only 7.17% behind CP-SAT), proving that lookahead planning yields minimal gains when driver supply exceeds demand.<br/>"
-            "2. <b>The Wait-Action Trap & Credit Assignment Noise:</b> In an urgent single-order queue, choosing 'wait' (+5 min) "
-            "frequently pushes perishable orders past their spoilage deadline, triggering -15.0 penalties during epsilon-greedy exploration. "
-            "On 500 orders (90 training episodes), DQN (40.60%) underperforms Nearest Driver (49.29%) due to insufficient convergence.<br/>"
-            "3. <b>The ~21% Gap to CP-SAT in Busy Hours:</b> Both Nearest Driver (80.16%) and DQN (77.74%) trail CP-SAT (97.75%) by ~21% "
-            "during rush-hour spikes because single-order-at-a-time dispatch cannot perform multi-stop route batching or anticipate future arrivals.",
+            "After fixing the queue-head blocking bug with non-blocking order deferral and rush/freshness context, RL clearly outperforms "
+            "myopic baselines across every benchmark scale while exposing real structural trade-offs:<br/>"
+            "1. <b>Substantial Gains Across Scales & Congestion:</b> On 20 orders, Tabular Q-Learning reaches <b>85.81% ± 19.57%</b> fresh on-time "
+            "vs. Nearest Driver's <b>58.42%</b>. On 100 orders, Pair-Scoring DQN achieves <b>87.19% ± 6.31%</b> vs. Nearest Driver's <b>50.99% ± 9.43%</b> "
+            "(+36.20 pp), cutting average delivery time (61.45 vs. 64.07 min) and km/unit (9.87 vs. 10.44 km). During busy rush hours, Nearest Driver collapses "
+            "to <b>39.66%</b> while DQN maintains <b>82.78%</b> (+43.12 pp) and lowers food waste (47.43 vs. 51.13 units). Warm-started DQN also generalizes to 500 orders "
+            "(<b>65.39%</b> vs. <b>26.41%</b>).<br/>"
+            "2. <b>Fresh vs. Non-Fresh Trade-Off (Honest Flaw):</b> On 100 orders (mixed regime), DQN slightly trades off non-fresh units (32.03 vs. 30.90 wasted units; "
+            "5.00% vs. 4.71% CP-SAT delivery-unit gap) because deferring non-fresh orders in rush windows can leave borderline non-fresh orders unserved near shift end. "
+            "Similarly, Tabular Q-Learning on 20 orders rescues 85.81% fresh orders but wastes 8.57 vs. 5.50 total units due to coarse state discretization.<br/>"
+            "3. <b>Ablation Proof & Single-Order Ceiling:</b> Removing the freshness feature drops DQN from 87.19% to <b>70.16%</b>; removing the spoilage penalty/priority "
+            "drops it to <b>57.70%</b> (wait rate falls from 66.51% to 33.09%). Still, single-order dispatch trails the omniscient CP-SAT oracle (96.16%) because CP-SAT "
+            "batches orders across future arrivals, and our simulator relies on synthetic rush-hour spikes and uniform 10% driver rejection.",
             body,
         )
     )

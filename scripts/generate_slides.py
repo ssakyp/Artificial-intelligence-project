@@ -148,9 +148,9 @@ def build_slides(output_path: str = "FoodRescue_Defense_Slides.pptx") -> None:
     _add_bullets(
         s,
         [
-            "State S: Current time, pending queue length, free driver ratio, and pair features for the k=5 closest feasible drivers (distance, capacity slack, spoilage slack, freshness flag, remaining shift).",
-            "Action Space A (k+1): Slots 0..k-1 assign to the i-th closest feasible driver (hard feasibility filter: capacity, shift, deadline); slot k waits 5 minutes.",
-            "Reward R: +1.0 per unit delivered on time | -15.0 fresh spoilage penalty (-2.0 non-fresh) | -0.05/km travel | -0.05 wait.",
+            "State S: 6-dim global context (time, rush-hour indicator, pending fresh flag, free driver ratio, freshness, slack) + 6-dim pair features for k=5 closest feasible drivers.",
+            "Action Space A (k+1): Slots 0..k-1 assign to the i-th closest feasible driver (hard feasibility filter: capacity, shift, deadline); slot k defers the order 10 minutes (non-blocking).",
+            "Reward R: +1.0/unit on time (+2.0/unit fresh priority) | -15.0 fresh spoilage (-2.0 non-fresh) | -0.05/km travel | -0.05 defer.",
             "Transition P: Driver moves to drop-off, becomes busy until completion; 10% synthetic rejection triggers 5-min cooldown.",
         ],
         font_size=16,
@@ -165,8 +165,8 @@ def build_slides(output_path: str = "FoodRescue_Defense_Slides.pptx") -> None:
         [
             "Challenge: The number of active orders and free drivers changes every minute—a standard MLP with 50 driver outputs cannot generalize.",
             "Solution: A shared Pair-Net scores each (order, driver_i) feature vector + global state -> Q(s, i) for i=0..k-1; a Wait-Net scores global state -> Q(s, wait).",
-            "Training Stability: Double-DQN target, Smooth L1 (Huber) loss, soft Polyak target updates (tau=0.02), and action masking (-1e9 on invalid slots).",
-            "Progression: Validated first on Tabular Q-Learning (20 orders, 400 eps), then scaled to Pair-Scoring DQN (100 & 500 orders).",
+            "Training Stability: Double-DQN target, Smooth L1 (Huber) loss, soft Polyak target updates (tau=0.02), and validation checkpoint selection.",
+            "Progression: Tabular Q-Learning (20 orders, 800 eps) -> Pair-Scoring DQN (100 orders) -> Warm-Start Transfer (500 orders).",
         ],
         font_size=16,
     )
@@ -210,8 +210,8 @@ def build_slides(output_path: str = "FoodRescue_Defense_Slides.pptx") -> None:
     _add_bullets(
         s,
         [
-            "Quiet Hours: Nearest Driver hits 92.95% (only 7.17% behind CP-SAT 99.24%)—simple rules suffice when drivers are plentiful.",
-            "Busy Hours: Nearest Driver drops to 80.16% and DQN to 77.74%—both trail CP-SAT (97.75%) by ~21%.",
+            "Quiet Hours: DQN hits 91.21% vs. Nearest Driver 75.21% (+16.00 pp), approaching CP-SAT (99.29%).",
+            "Busy Hours: Nearest Driver collapses to 39.66% while DQN sustains 82.78% (+43.12 pp) and lowers waste (47.43 vs. 51.13 u).",
         ],
         left=7.9,
         top=2.0,
@@ -235,9 +235,9 @@ def build_slides(output_path: str = "FoodRescue_Defense_Slides.pptx") -> None:
     _add_bullets(
         s,
         [
-            "Wait-Action Trap: In an urgent single-order queue, waiting 5 min often causes fresh-food spoilage (-15.0), making exploration noisy.",
-            "500-Order Underfitting: With 90 training episodes on 500 orders, DQN (40.60%) trails Nearest Driver (49.29%)—needs curriculum or imitation warm-start.",
-            "Structural Gap (~21%): Single-order MDP dispatch cannot beat CP-SAT in rush hours because CP-SAT batches across future arrivals.",
+            "Fresh vs. Non-Fresh Trade-Off: Deferring non-fresh orders rescues +36.2% more fresh food on 100 orders but slightly raises total waste (32.03 vs. 30.90 u).",
+            "Coarse Tabular State Space: On 20 orders, Q-Learning reaches 85.81% fresh rescue but wastes 8.57 vs. 5.50 units.",
+            "Multi-Stop Batching Gap: Single-order MDP dispatch still trails CP-SAT (87.19% vs. 96.16%) because CP-SAT schedules across known future arrivals.",
             "Simulator Assumptions: Synthetic arrival spikes and uniform 10% rejection may differ from real Pittsburgh volunteer behavior.",
         ],
         font_size=16,

@@ -107,22 +107,36 @@ def _simulate_trace(
         for d in env.drivers
     ]
 
-    # Track per-driver trips for smooth animation
+    # Track per-driver trips, deferrals, and decision events for smooth animation
     trips: List[Dict[str, Any]] = []
+    decision_events: List[Dict[str, Any]] = []
+    wait_intervals: List[Dict[str, Any]] = []
     prev_assigned = {ds.driver.driver_id: 0 for ds in env.driver_states}
     prev_locs = {ds.driver.driver_id: (ds.lat, ds.lon) for ds in env.driver_states}
 
     done = False
     while not done:
         t_now = env.current_time
+        curr_rec = (
+            env.order_records[env.pending_indices[0]]
+            if (env.has_actionable and env.pending_indices)
+            else None
+        )
+        cand_driver_id = None
+        if curr_rec is not None:
+            pass
         action = policy.select_action(obs, env)
+        if curr_rec is not None and 0 <= action < len(env.current_candidates):
+            cand_idx = env.current_candidates[action][0]
+            cand_driver_id = env.driver_states[cand_idx].driver.driver_id
+
         obs, _, term, trunc, _ = env.step(action)
         done = term or trunc
 
+        dispatched_order = None
         for ds in env.driver_states:
             did = ds.driver.driver_id
             if ds.assigned_orders > prev_assigned[did]:
-                # Find the newly delivered order for this driver
                 for rec in env.order_records:
                     if (
                         rec.status == "delivered"
@@ -130,7 +144,6 @@ def _simulate_trace(
                         and rec.pickup_time is not None
                         and rec.pickup_time >= t_now
                     ):
-                        # Avoid duplicate trip entries
                         if not any(tr["order_id"] == rec.order.order_id for tr in trips):
                             start_lat, start_lon = prev_locs[did]
                             trips.append(
@@ -138,6 +151,7 @@ def _simulate_trace(
                                     "driver_id": did,
                                     "order_id": rec.order.order_id,
                                     "fresh": rec.order.perishable,
+                                    "qty": rec.order.quantity,
                                     "start_time": t_now,
                                     "pickup_time": rec.pickup_time,
                                     "end_time": rec.delivery_time,
@@ -149,15 +163,60 @@ def _simulate_trace(
                                     "d_lon": rec.order.d_lon,
                                 }
                             )
+                            dispatched_order = rec.order.order_id
                             break
                 prev_assigned[did] = ds.assigned_orders
                 prev_locs[did] = (ds.lat, ds.lon)
+
+        if curr_rec is not None:
+            if action == env.k:
+                wait_intervals.append(
+                    {
+                        "order_id": curr_rec.order.order_id,
+                        "start": t_now,
+                        "end": t_now + env.wait_step,
+                    }
+                )
+                decision_events.append(
+                    {
+                        "time": t_now,
+                        "order_id": curr_rec.order.order_id,
+                        "fresh": curr_rec.order.perishable,
+                        "qty": curr_rec.order.quantity,
+                        "action_type": "defer",
+                        "driver_id": None,
+                    }
+                )
+            elif dispatched_order is not None:
+                decision_events.append(
+                    {
+                        "time": t_now,
+                        "order_id": curr_rec.order.order_id,
+                        "fresh": curr_rec.order.perishable,
+                        "qty": curr_rec.order.quantity,
+                        "action_type": "nearest" if action == 0 else "alt_driver",
+                        "driver_id": cand_driver_id,
+                    }
+                )
+            else:
+                decision_events.append(
+                    {
+                        "time": t_now,
+                        "order_id": curr_rec.order.order_id,
+                        "fresh": curr_rec.order.perishable,
+                        "qty": curr_rec.order.quantity,
+                        "action_type": "rejected",
+                        "driver_id": cand_driver_id,
+                    }
+                )
 
     order_outcomes = {
         rec.order.order_id: {
             "status": rec.status,
             "delivery_time": rec.delivery_time,
             "driver_id": rec.assigned_driver_id,
+            "deadline": rec.order.deadline,
+            "expire_time": rec.order.deadline - rec.order.trip_minutes + 1,
         }
         for rec in env.order_records
     }
@@ -169,6 +228,8 @@ def _simulate_trace(
         "drivers": drivers_meta,
         "trips": trips,
         "outcomes": order_outcomes,
+        "wait_intervals": wait_intervals,
+        "decision_events": decision_events,
     }
 
 
