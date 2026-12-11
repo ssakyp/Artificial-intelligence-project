@@ -17,24 +17,30 @@ To handle a variable number of active orders and available drivers with a fixed-
 
 ## Quick Start
 
-### 1. Live Parameterized Demo (Pre-trained Checkpoints)
+### 1. Live Interactive Map Visualizer (Split-Screen Demo)
 ```bash
-python run_demo.py --policy dqn --orders 100 --drivers 20 --k 5 --fresh-penalty -15.0 --reject-prob 0.1 --seed 42
+.venv/bin/python frontend/server.py
+```
+Then open **`http://127.0.0.1:8080`** in your browser to watch **Pair-Scoring DQN vs. Nearest Driver** side-by-side on the Pittsburgh map.
+
+### 2. Live Parameterized CLI Demo (Pre-trained Checkpoints)
+```bash
+.venv/bin/python run_demo.py --policy dqn --orders 100 --drivers 20 --k 5 --fresh-penalty -15.0 --reject-prob 0.1 --seed 42
 ```
 
-### 2. Live Training Mode (Optional)
+### 3. Live Training Mode (Optional)
 ```bash
-python run_demo.py --policy dqn --orders 100 --drivers 20 --train-episodes 30 --seed 42
+.venv/bin/python run_demo.py --policy dqn --orders 100 --drivers 20 --train-episodes 30 --seed 42
 ```
 
-### 3. Reproducing All 30-Seed Experiments & Charts
+### 4. Reproducing All 30-Seed Experiments & Charts
 ```bash
-python -m experiments.train
-python -m experiments.evaluate
-python -m experiments.plots
+.venv/bin/python -m experiments.train
+.venv/bin/python -m experiments.evaluate
+.venv/bin/python -m experiments.plots
 ```
 
-### 4. Building Standalone Executable
+### 5. Building Standalone Executable
 ```bash
-pyinstaller --onefile --add-data "data:data" --add-data "checkpoints:checkpoints" run_demo.py
+PYINSTALLER_CONFIG_DIR=/tmp/pyinstaller_cache MPLCONFIGDIR=/tmp/mpl_cache .venv/bin/pyinstaller --onefile --noconfirm --add-data "data:data" --add-data "checkpoints:checkpoints" --name run_demo run_demo.py
 ```
