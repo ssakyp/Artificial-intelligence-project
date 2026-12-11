@@ -192,7 +192,10 @@ button:disabled { cursor: progress; opacity: 0.7; }
 .quiet { background: var(--quiet); }
 .quiet:hover { background: var(--quiet-hover); }
 
-.run-button { height: 40px; font-size: 15px; margin-top: 2px; }
+.run-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 2px; }
+.run-button { height: 40px; font-size: 15px; }
+.copy-link-button { height: 40px; min-width: 104px; }
+.copy-link-button:disabled { cursor: default; opacity: 0.5; }
 
 .run-note { font-size: 14px; color: var(--driver-pickup); font-weight: 600; }
 
@@ -486,9 +489,48 @@ button:disabled { cursor: progress; opacity: 0.7; }
   grid-template-columns: 1fr 1fr;
   gap: 10px;
   min-height: 0;
+  position: relative;
   transition: opacity 0.2s;
 }
 .arena.is-single { grid-template-columns: 1fr; }
+
+.route-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: rgb(231 236 234 / 0.72);
+  backdrop-filter: blur(2px);
+}
+.route-loader[hidden] { display: none; }
+.route-loader-card {
+  width: min(340px, calc(100% - 32px));
+  padding: 18px 20px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgb(22 33 27 / 0.12);
+}
+.route-loader-title { font-family: var(--font-display); font-size: 20px; font-weight: 600; line-height: 1.1; }
+.route-loader-track {
+  height: 6px;
+  margin: 12px 0 6px;
+  border-radius: 3px;
+  background: var(--quiet);
+  overflow: hidden;
+}
+.route-loader-bar {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--ink);
+  transition: width 0.3s ease-out;
+}
+.route-loader-progress { font-size: 13.5px; font-weight: 600; }
+.route-loader-note { margin-top: 8px; font-size: 13px; color: var(--muted); }
 .arena.is-loading { opacity: 0.45; }
 
 .map-card {
@@ -595,5 +637,5 @@ canvas { width: 100%; height: 100%; display: block; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .arena, .advanced summary::before, .toggle input, .toggle input::after { transition: none; }
+  .arena, .advanced summary::before, .toggle input, .toggle input::after, .route-loader-bar { transition: none; }
 }

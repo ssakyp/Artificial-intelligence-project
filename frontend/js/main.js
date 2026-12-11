@@ -3,10 +3,11 @@ import {
 } from "./state.js";
 import { fetchSimulation } from "./api.js";
 import { attachDeliveryChart, clearDeliveryChart, renderDeliveryChart, updateDeliveryChart } from "./delivery-chart.js";
+import { applyScenarioFromUrl, buildMomentLink, readLinkedMoment, showScenarioInUrl } from "./scenario-link.js";
 import { setTextIfChanged } from "./dom.js";
 import { formatTime } from "./format.js";
 import { TILE_ATTRIBUTION } from "./map-view.js";
-import { loadRoadRoutes } from "./road-routes.js";
+import { RouteLoadResult, loadRoadRoutes } from "./road-routes.js";
 import { drawPanel } from "./render-panel.js";
 import { preloadIcons } from "./icons.js";
 import {
@@ -26,6 +27,8 @@ const PlayAction = Object.freeze({
   Replay: Object.freeze({ label: "Replay day", icon: "restart" }),
 });
 const RunLabel = Object.freeze({ Idle: "Run simulation", Running: "Running…" });
+const CopyLabel = Object.freeze({ Idle: "Copy link", Copied: "Copied", Failed: "Copy failed" });
+const COPY_FEEDBACK_MS = 2000;
 const MILLISECONDS_PER_SECOND = 1000;
 const MAX_FRAME_SECONDS = 0.25;
 const STEP_MINUTES = 5;
@@ -35,6 +38,8 @@ const TOOLTIP_OFFSET_PX = 14;
 const elements = Object.freeze({
   form: document.getElementById("scenarioForm"),
   runButton: document.getElementById("runButton"),
+  copyLinkButton: document.getElementById("copyLinkButton"),
+  copyStatus: document.getElementById("copyStatus"),
   runNote: document.getElementById("runNote"),
   runError: document.getElementById("runError"),
   verdict: document.getElementById("verdict"),
@@ -58,6 +63,8 @@ const panels = [
 ];
 
 let previousFrameTimestamp = null;
+let shownScenario = null;
+let copyFeedbackTimer = null;
 
 function createPanel({ sideKey, canvasId, statsId, dataKey }) {
   const canvas = document.getElementById(canvasId);
@@ -69,21 +76,74 @@ startApp();
 function startApp() {
   document.querySelectorAll(".map-attrib").forEach((element) => { element.innerHTML = TILE_ATTRIBUTION; });
   preloadIcons().catch(showRunError);
+  applyScenarioFromUrl({ form: elements.form, fieldNames: SCENARIO_FIELDS });
   attachScenarioForm();
+  attachCopyLink();
   attachPlaybackControls();
   attachViewToggles();
   attachKeyboardShortcuts();
   panels.forEach(attachPanel);
   attachDecisionFeed({ onHoverOrder: highlightListedOrder, onSelectOrder: selectListedOrder });
   attachDeliveryChart({ onSeek: seekTo });
-  void runSimulation();
+  void runScenario(readLinkedMoment());
   requestAnimationFrame(tick);
+}
+
+async function runScenario(linkedMoment = null) {
+  const hasNewResult = await runSimulation();
+  if (!hasNewResult) return;
+  lockPlayback();
+  const routeResult = await loadRoadRoutes();
+  if (routeResult === RouteLoadResult.Replaced) return;
+  unlockPlayback();
+  if (linkedMoment === null) restartDay();
+  else pauseAt(linkedMoment);
+}
+
+function lockPlayback() {
+  elements.playButton.disabled = true;
+  elements.restartButton.disabled = true;
+}
+
+function unlockPlayback() {
+  elements.playButton.disabled = false;
+  elements.restartButton.disabled = false;
+}
+
+function isPlaybackLocked() {
+  return elements.playButton.disabled;
+}
+
+function pauseAt(minute) {
+  seekTo(minute);
+  appState.isPlaying = false;
+}
+
+function attachCopyLink() {
+  elements.copyLinkButton.addEventListener("click", () => void copyMomentLink());
+}
+
+async function copyMomentLink() {
+  const link = buildMomentLink({ scenario: shownScenario, minute: Math.floor(appState.simTime) });
+  try {
+    await navigator.clipboard.writeText(link);
+    showCopyFeedback(CopyLabel.Copied);
+  } catch {
+    showCopyFeedback(CopyLabel.Failed);
+  }
+}
+
+function showCopyFeedback(label) {
+  elements.copyLinkButton.textContent = label;
+  elements.copyStatus.textContent = label === CopyLabel.Copied ? "Link copied." : "Couldn't copy the link. Copy it from the address bar instead.";
+  window.clearTimeout(copyFeedbackTimer);
+  copyFeedbackTimer = window.setTimeout(() => { elements.copyLinkButton.textContent = CopyLabel.Idle; }, COPY_FEEDBACK_MS);
 }
 
 function attachScenarioForm() {
   elements.form.addEventListener("submit", (evt) => {
     evt.preventDefault();
-    void runSimulation();
+    void runScenario();
   });
   elements.form.addEventListener("input", () => {
     elements.runNote.hidden = !appState.selectedData;
@@ -91,12 +151,18 @@ function attachScenarioForm() {
 }
 
 async function runSimulation() {
-  if (!elements.form.reportValidity()) return;
+  if (!elements.form.reportValidity()) return false;
   showRunning();
+  const scenario = readScenario();
   try {
-    applySimulation(await fetchSimulation(readScenario()));
+    applySimulation(await fetchSimulation(scenario));
+    shownScenario = scenario;
+    showScenarioInUrl(scenario);
+    elements.copyLinkButton.disabled = false;
+    return true;
   } catch (error) {
     showRunError(error);
+    return false;
   } finally {
     showRunFinished();
   }
@@ -142,8 +208,12 @@ function applySimulation({ selected, baseline }) {
   renderComparison({ policyName, policyMetrics: selected.metrics, baselineMetrics: baseline.metrics });
   renderDeliveryChart({ policyName, selected, baseline });
   resetDecisionFeed();
-  restartDay();
-  void loadRoadRoutes();
+  holdAtDayStart();
+}
+
+function holdAtDayStart() {
+  appState.simTime = DAY_START_MINUTES;
+  appState.isPlaying = false;
 }
 
 function measureBounds(trace) {
@@ -163,6 +233,7 @@ function attachPlaybackControls() {
 }
 
 function togglePlayback() {
+  if (isPlaybackLocked()) return;
   if (isDayFinished()) {
     restartDay();
     return;
@@ -171,6 +242,7 @@ function togglePlayback() {
 }
 
 function restartDay() {
+  if (isPlaybackLocked()) return;
   appState.simTime = DAY_START_MINUTES;
   appState.isPlaying = true;
 }

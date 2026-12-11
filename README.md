@@ -51,9 +51,11 @@ In the sidebar you choose the policy, how many orders and drivers to simulate, a
 | Green check | Delivered |
 | Red cross | Spoiled |
 
+The address bar always holds the settings of the run on screen, so a bookmark or a copied address reopens the same scenario. **Copy link** also adds the current time (for example `&at=12:40`), and opening that link pauses at that moment. Links point at your own server (`127.0.0.1`), so whoever opens one needs the project running on their machine.
+
 The chart under the results counts fresh orders delivered through the day for both policies, so you can see when one pulls ahead. Hover over it to compare any minute, and click to jump playback there. Hover over or click a marker to see its details. The same driver or order lights up on both maps. Space plays and pauses, and the arrow keys jump 5 minutes (30 with Shift). Playback stops at 18:00.
 
-The first run needs internet access; after that the page works offline. The browser only talks to `server.py`. The server fetches map tiles from OpenStreetMap and road routes from the public OSRM service, and keeps both under `.cache/` (`tiles/` and `road_routes.json`). The Barlow fonts ship with the repo in `frontend/fonts/`. If OSRM can't be reached and the routes aren't cached, drivers move in straight lines.
+The first run needs internet access; after that the page works offline. The browser only talks to `server.py`. The server fetches map tiles from OpenStreetMap and road routes from the public OSRM service, and keeps both under `.cache/` (`tiles/` and `road_routes.json`). The Barlow fonts ship with the repo in `frontend/fonts/`. The first time a scenario runs, its routes take a while to download (about half a minute for 100 orders), and a loader covers the maps until every trip follows real roads. After that the scenario loads from the cache almost at once. If OSRM can't be reached and the routes aren't cached, the day plays with drivers moving in straight lines.
 
 To prepare for an offline demo, open the page once on the machine you'll present from, with the window at the size you'll use, and run the scenarios you plan to show. Map tiles are cached per zoom level, and the zoom depends on how large the maps are on screen.
 
@@ -81,6 +83,7 @@ There is no build step and no Node.js. `server.py` serves the files below as the
 | `frontend/js/road-paths.js`, `road-routes.js` | Route geometry, and loading routes from the server |
 | `frontend/js/sidebar.js` | Results tiles and decision feed |
 | `frontend/js/delivery-chart.js` | Line chart of fresh orders delivered over the day |
+| `frontend/js/scenario-link.js` | Reads scenario settings from the page address and builds shareable links |
 | `frontend/js/palette.js`, `format.js`, `dom.js` | Map colors, number and time formatting, a DOM helper |
 
 ## Run a policy from the command line

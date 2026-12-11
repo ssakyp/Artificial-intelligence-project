@@ -70,9 +70,13 @@
         </div>
       </details>
 
-      <button id="runButton" type="submit" class="primary run-button">Run simulation</button>
+      <div class="run-actions">
+        <button id="runButton" type="submit" class="primary run-button">Run simulation</button>
+        <button id="copyLinkButton" type="button" class="quiet copy-link-button" title="Copy a link that opens this scenario at the current time" disabled>Copy link</button>
+      </div>
       <p id="runNote" class="run-note" hidden>Settings changed. Run the simulation to update the maps.</p>
       <p id="runError" class="run-error" role="alert" hidden></p>
+      <p id="copyStatus" class="visually-hidden" aria-live="polite"></p>
     </form>
 
     <section id="results" class="results" aria-labelledby="resultsHeading">
@@ -153,6 +157,14 @@
     </div>
 
     <div id="arena" class="arena">
+      <div id="routeLoader" class="route-loader" role="status" hidden>
+        <div class="route-loader-card">
+          <p class="route-loader-title">Loading road routes</p>
+          <div class="route-loader-track"><span id="routeLoaderBar" class="route-loader-bar"></span></div>
+          <p id="routeLoaderProgress" class="route-loader-progress">0 of 0 trips</p>
+          <p class="route-loader-note">The day starts once every trip follows real roads. Each scenario downloads once, then loads from the cache.</p>
+        </div>
+      </div>
       <section class="map-card" aria-labelledby="policyTitle">
         <header class="map-head">
           <h2 id="policyTitle" class="map-title"><span class="swatch-line policy" aria-hidden="true"></span><span id="policyTitleText">Pair-Scoring DQN</span></h2>
