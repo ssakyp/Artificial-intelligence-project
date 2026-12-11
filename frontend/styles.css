@@ -254,6 +254,43 @@ button:disabled { cursor: progress; opacity: 0.7; }
 .metric-outcome.is-worse { color: var(--worse); background: var(--worse-bg); }
 .metric-outcome.is-even { color: var(--muted); background: var(--quiet); }
 
+.delivery-chart { margin: 0 0 16px; }
+.chart-title { font-size: 14px; font-weight: 600; }
+.chart-readout {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 20px;
+  margin: 2px 0 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.chart-readout strong { color: var(--ink); font-weight: 600; }
+.chart-readout-value strong { margin-left: 2px; }
+.chart-plot { cursor: crosshair; touch-action: none; }
+.chart-plot svg { display: block; overflow: visible; }
+.chart-hint { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+.chart-grid line { stroke: var(--rule-soft); stroke-width: 1; }
+.chart-grid line.chart-baseline { stroke: var(--border); }
+.chart-y-label, .chart-x-label { font-size: 11px; fill: var(--muted); }
+.chart-y-label { text-anchor: end; }
+.chart-x-label { text-anchor: middle; }
+.chart-end-label { font-size: 12px; font-weight: 600; fill: var(--ink); }
+
+.chart-line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.chart-line.is-ahead { opacity: 0.25; }
+.chart-series.policy .chart-line { stroke: var(--policy); }
+.chart-series.baseline .chart-line { stroke: var(--baseline); }
+
+.chart-playhead line { stroke: var(--ink); stroke-width: 1; }
+.chart-crosshair { display: none; }
+.chart-crosshair.is-visible { display: inline; }
+.chart-crosshair line { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart-playhead circle, .chart-crosshair circle { stroke: var(--panel); stroke-width: 2; }
+.chart-playhead circle.policy, .chart-crosshair circle.policy { fill: var(--policy); }
+.chart-playhead circle.baseline, .chart-crosshair circle.baseline { fill: var(--baseline); }
+
 .swatch-line {
   display: inline-block;
   width: 10px;

@@ -2,6 +2,7 @@ import {
   DAY_END_MINUTES, DAY_START_MINUTES, EntityKind, MapSide, appState, isSameEntity,
 } from "./state.js";
 import { fetchSimulation } from "./api.js";
+import { attachDeliveryChart, clearDeliveryChart, renderDeliveryChart, updateDeliveryChart } from "./delivery-chart.js";
 import { setTextIfChanged } from "./dom.js";
 import { formatTime } from "./format.js";
 import { TILE_ATTRIBUTION } from "./map-view.js";
@@ -74,6 +75,7 @@ function startApp() {
   attachKeyboardShortcuts();
   panels.forEach(attachPanel);
   attachDecisionFeed({ onHoverOrder: highlightListedOrder, onSelectOrder: selectListedOrder });
+  attachDeliveryChart({ onSeek: seekTo });
   void runSimulation();
   requestAnimationFrame(tick);
 }
@@ -124,6 +126,7 @@ function showRunError(error) {
   elements.runError.hidden = false;
   if (!appState.selectedData) {
     clearComparison();
+    clearDeliveryChart();
     elements.verdict.textContent = "No results yet.";
   }
 }
@@ -137,6 +140,7 @@ function applySimulation({ selected, baseline }) {
   elements.policyTitle.textContent = policyName.full;
   elements.runNote.hidden = true;
   renderComparison({ policyName, policyMetrics: selected.metrics, baselineMetrics: baseline.metrics });
+  renderDeliveryChart({ policyName, selected, baseline });
   resetDecisionFeed();
   restartDay();
   void loadRoadRoutes();
@@ -176,7 +180,11 @@ function isDayFinished() {
 }
 
 function stepTime(minutes) {
-  appState.simTime = Math.min(DAY_END_MINUTES, Math.max(DAY_START_MINUTES, appState.simTime + minutes));
+  seekTo(appState.simTime + minutes);
+}
+
+function seekTo(minute) {
+  appState.simTime = Math.min(DAY_END_MINUTES, Math.max(DAY_START_MINUTES, minute));
 }
 
 function attachViewToggles() {
@@ -295,6 +303,7 @@ function renderFrame() {
   syncPlaybackControls();
   listVisiblePanels().forEach(renderPanel);
   updateDecisionFeed();
+  updateDeliveryChart();
   updateHover();
 }
 

@@ -51,7 +51,7 @@ In the sidebar you choose the policy, how many orders and drivers to simulate, a
 | Green check | Delivered |
 | Red cross | Spoiled |
 
-Hover over or click a marker to see its details. The same driver or order lights up on both maps. Space plays and pauses, and the arrow keys jump 5 minutes (30 with Shift). Playback stops at 18:00.
+The chart under the results counts fresh orders delivered through the day for both policies, so you can see when one pulls ahead. Hover over it to compare any minute, and click to jump playback there. Hover over or click a marker to see its details. The same driver or order lights up on both maps. Space plays and pauses, and the arrow keys jump 5 minutes (30 with Shift). Playback stops at 18:00.
 
 The first run needs internet access; after that the page works offline. The browser only talks to `server.py`. The server fetches map tiles from OpenStreetMap and road routes from the public OSRM service, and keeps both under `.cache/` (`tiles/` and `road_routes.json`). The Barlow fonts ship with the repo in `frontend/fonts/`. If OSRM can't be reached and the routes aren't cached, drivers move in straight lines.
 
@@ -80,6 +80,7 @@ There is no build step and no Node.js. `server.py` serves the files below as the
 | `frontend/js/map-view.js` | Map projection, and drawing the muted map tiles |
 | `frontend/js/road-paths.js`, `road-routes.js` | Route geometry, and loading routes from the server |
 | `frontend/js/sidebar.js` | Results tiles and decision feed |
+| `frontend/js/delivery-chart.js` | Line chart of fresh orders delivered over the day |
 | `frontend/js/palette.js`, `format.js`, `dom.js` | Map colors, number and time formatting, a DOM helper |
 
 ## Run a policy from the command line
