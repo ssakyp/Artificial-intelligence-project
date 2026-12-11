@@ -39,6 +39,7 @@ class OrderRecord:
     delivery_time: Optional[int] = None
     km_driven: float = 0.0
     wait_count: int = 0
+    ready_at: int = 0
 
 
 class FoodRescueEnv(gym.Env):
@@ -62,7 +63,8 @@ class FoodRescueEnv(gym.Env):
         wait_penalty: float = -0.05,
         reject_prob: float = 0.10,
         regime: str = "mixed",
-        wait_step: int = 5,
+        wait_step: int = 10,
+        max_waits_per_order: int = 8,
         seed: int = 42,
         include_freshness_feature: bool = True,
         data_dir: Optional[str] = None,
@@ -78,14 +80,15 @@ class FoodRescueEnv(gym.Env):
         self.reject_prob = reject_prob
         self.regime = regime
         self.wait_step = wait_step
+        self.max_waits_per_order = max_waits_per_order
         self.base_seed = seed
         self.include_freshness_feature = include_freshness_feature
         self.data_dir = data_dir
 
         # Pair feature dim = 6: [norm_dist, norm_cap_ratio, norm_slack, is_fresh, norm_driver_rem_shift, is_valid]
-        # Global wait feature dim = 4: [norm_time, norm_queue_len, norm_free_drivers, current_is_fresh]
+        # Global feature dim = 6: [norm_time, is_rush, other_fresh_waiting, free_driver_ratio, current_is_fresh, norm_order_slack]
         self.pair_feat_dim = 6
-        self.global_feat_dim = 4
+        self.global_feat_dim = 6
 
         self.action_space = spaces.Discrete(self.k + 1)
         self.observation_space = spaces.Dict(
@@ -112,6 +115,8 @@ class FoodRescueEnv(gym.Env):
         self.current_time: int = 480
         self.rng = np.random.default_rng(seed)
         self.current_candidates: List[Tuple[int, float, int]] = []  # (driver_idx, pickup_km, total_min)
+        self.has_actionable: bool = False
+        self.action_counts: List[int] = [0] * (self.k + 1)
 
     def reset(
         self, *, seed: Optional[int] = None, options: Optional[Dict[str, Any]] = None
@@ -136,10 +141,12 @@ class FoodRescueEnv(gym.Env):
             )
             for d in self.drivers
         ]
-        self.order_records = [OrderRecord(order=o) for o in self.orders]
+        self.order_records = [OrderRecord(order=o, ready_at=o.arrival_time) for o in self.orders]
         self.pending_indices = []
         self.next_arrival_ptr = 0
         self.current_time = self.orders[0].arrival_time if self.orders else 480
+        self.has_actionable = False
+        self.action_counts = [0] * (self.k + 1)
         self._advance_to_next_decision()
 
         obs = self._get_obs()
@@ -171,20 +178,53 @@ class FoodRescueEnv(gym.Env):
             self.next_arrival_ptr += 1
 
     def _advance_to_next_decision(self) -> float:
-        """Advance simulation clock until there is a pending order or the day ends."""
+        """Advance simulation clock until an actionable order exists or the day ends."""
         penalty = 0.0
         while True:
             self._release_arrivals()
             penalty += self._expire_overdue_orders()
-            if self.pending_indices:
-                # Prioritize most urgent (earliest deadline) first
-                self.pending_indices.sort(key=lambda idx: self.order_records[idx].order.deadline)
+            actionable = [
+                idx
+                for idx in self.pending_indices
+                if self.order_records[idx].ready_at <= self.current_time
+                and len(self._get_feasible_drivers(self.order_records[idx].order)) > 0
+            ]
+            if actionable:
+                actionable.sort(
+                    key=lambda idx: (
+                        self.order_records[idx].ready_at,
+                        self.order_records[idx].order.arrival_time,
+                        idx,
+                    )
+                )
+                act_set = set(actionable)
+                self.pending_indices = actionable + [
+                    idx for idx in self.pending_indices if idx not in act_set
+                ]
+                self.has_actionable = True
                 break
-            if self.next_arrival_ptr >= len(self.orders):
+
+            if not self.pending_indices and self.next_arrival_ptr >= len(self.orders):
+                self.has_actionable = False
                 break
-            self.current_time = max(
-                self.current_time + 1, self.orders[self.next_arrival_ptr].arrival_time
-            )
+
+            next_events: List[int] = []
+            if self.next_arrival_ptr < len(self.orders):
+                next_events.append(self.orders[self.next_arrival_ptr].arrival_time)
+            for idx in self.pending_indices:
+                rec = self.order_records[idx]
+                if rec.ready_at > self.current_time:
+                    next_events.append(rec.ready_at)
+                expire_t = rec.order.deadline - rec.order.trip_minutes + 1
+                if expire_t > self.current_time:
+                    next_events.append(expire_t)
+            for ds in self.driver_states:
+                for t_cand in (ds.free_at, ds.cooldown_until, ds.driver.avail_start):
+                    if t_cand > self.current_time:
+                        next_events.append(t_cand)
+
+            next_events = [t for t in next_events if t > self.current_time]
+            self.current_time = min(next_events) if next_events else (self.current_time + 5)
         return penalty
 
     def _get_feasible_drivers(self, order: Order) -> List[Tuple[int, float, int]]:
@@ -213,7 +253,7 @@ class FoodRescueEnv(gym.Env):
         mask = np.zeros(self.k + 1, dtype=np.int8)
         mask[self.k] = 1  # Wait action is always valid
 
-        if not self.pending_indices:
+        if not self.pending_indices or not self.has_actionable:
             self.current_candidates = []
             global_feats = np.zeros(self.global_feat_dim, dtype=np.float32)
             return {
@@ -222,7 +262,9 @@ class FoodRescueEnv(gym.Env):
                 "action_mask": mask,
             }
 
-        order = self.order_records[self.pending_indices[0]].order
+        curr_idx = self.pending_indices[0]
+        rec = self.order_records[curr_idx]
+        order = rec.order
         self.current_candidates = self._get_feasible_drivers(order)
 
         for slot, (d_idx, pickup_km, total_min) in enumerate(self.current_candidates):
@@ -243,6 +285,9 @@ class FoodRescueEnv(gym.Env):
             )
             mask[slot] = 1
 
+        if rec.wait_count >= self.max_waits_per_order and len(self.current_candidates) > 0:
+            mask[self.k] = 0
+
         free_drivers = sum(
             1
             for ds in self.driver_states
@@ -250,13 +295,20 @@ class FoodRescueEnv(gym.Env):
             and ds.cooldown_until <= self.current_time
             and ds.driver.avail_start <= self.current_time <= ds.driver.avail_end
         )
+        rush_flag = 1.0 if (645 <= self.current_time <= 735 or 840 <= self.current_time <= 930) else 0.0
+        other_fresh = any(self.order_records[j].order.perishable for j in self.pending_indices[1:])
+        other_fresh_flag = 1.0 if (self.include_freshness_feature and other_fresh) else 0.0
         fresh_global = 1.0 if (order.perishable and self.include_freshness_feature) else 0.0
+        order_slack = min(max(0, order.deadline - (self.current_time + order.trip_minutes)) / 120.0, 2.0)
+
         global_feats = np.array(
             [
                 (self.current_time - 480.0) / 540.0,
-                min(len(self.pending_indices) / 10.0, 2.0),
+                rush_flag,
+                other_fresh_flag,
                 free_drivers / max(1, len(self.driver_states)),
                 fresh_global,
+                order_slack,
             ],
             dtype=np.float32,
         )
@@ -268,7 +320,7 @@ class FoodRescueEnv(gym.Env):
         }
 
     def step(self, action: int) -> Tuple[Dict[str, np.ndarray], float, bool, bool, Dict[str, Any]]:
-        if not self.pending_indices:
+        if not self.pending_indices or not self.has_actionable:
             return self._get_obs(), 0.0, True, False, self._get_info()
 
         rec = self.order_records[self.pending_indices[0]]
@@ -279,20 +331,24 @@ class FoodRescueEnv(gym.Env):
         if action < 0 or action >= self.k or action >= len(self.current_candidates):
             action = self.k
 
+        if action == self.k and rec.wait_count >= self.max_waits_per_order and len(self.current_candidates) > 0:
+            action = 0
+
+        self.action_counts[action] += 1
+
         if action == self.k:
-            # Wait action
+            # Non-blocking defer: move ready_at forward so waiting fresh orders can take priority
             rec.wait_count += 1
+            rec.ready_at = self.current_time + self.wait_step
             reward += self.wait_penalty
-            self.current_time += self.wait_step
         else:
             d_idx, pickup_km, total_min = self.current_candidates[action]
             ds = self.driver_states[d_idx]
 
             # Synthetic driver rejection check
             if self.rng.random() < self.reject_prob:
-                ds.cooldown_until = self.current_time + self.wait_step
+                ds.cooldown_until = self.current_time + 5
                 reward += self.wait_penalty
-                self.current_time += 1
             else:
                 # Successful assignment
                 self.pending_indices.pop(0)
@@ -312,8 +368,8 @@ class FoodRescueEnv(gym.Env):
                 ds.assigned_orders += 1
                 ds.total_km += total_km
 
-                reward += float(order.quantity) + self.km_penalty * total_km
-                self.current_time += 1
+                fresh_bonus = (2.0 * float(order.quantity)) if (order.perishable and self.fresh_penalty < 0) else 0.0
+                reward += float(order.quantity) + fresh_bonus + self.km_penalty * total_km
 
         reward += self._advance_to_next_decision()
         terminated = len(self.pending_indices) == 0 and self.next_arrival_ptr >= len(self.orders)
