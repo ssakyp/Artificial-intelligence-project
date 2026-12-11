@@ -22,7 +22,7 @@ from env.food_rescue_env import FoodRescueEnv
 class PairScoringDQN(nn.Module):
     """Scores k (order, driver_i) pairs + 1 global 'wait' action -> fixed k+1 Q-values."""
 
-    def __init__(self, pair_feat_dim: int = 6, global_feat_dim: int = 4, hidden_dim: int = 64) -> None:
+    def __init__(self, pair_feat_dim: int = 6, global_feat_dim: int = 6, hidden_dim: int = 64) -> None:
         super().__init__()
         self.pair_net = nn.Sequential(
             nn.Linear(pair_feat_dim + global_feat_dim, hidden_dim),
@@ -64,13 +64,13 @@ class DQNAgent:
         self,
         k: int = 5,
         pair_feat_dim: int = 6,
-        global_feat_dim: int = 4,
+        global_feat_dim: int = 6,
         hidden_dim: int = 64,
-        lr: float = 1e-3,
-        gamma: float = 0.95,
+        lr: float = 1.5e-3,
+        gamma: float = 0.96,
         epsilon: float = 1.0,
         epsilon_min: float = 0.05,
-        epsilon_decay: float = 0.985,
+        epsilon_decay: float = 0.98,
         buffer_size: int = 40000,
         batch_size: int = 64,
         tau: float = 0.02,
@@ -198,6 +198,12 @@ class DQNAgent:
             },
             path,
         )
+
+    def load_weights_from(self, other_path: str) -> None:
+        """Warm-start policy and target networks from an existing checkpoint."""
+        ckpt = torch.load(other_path, map_location="cpu", weights_only=True)
+        self.policy_net.load_state_dict(ckpt["state_dict"])
+        self.target_net.load_state_dict(ckpt["state_dict"])
 
     @classmethod
     def load(cls, path: str) -> "DQNAgent":

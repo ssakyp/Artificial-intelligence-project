@@ -13,22 +13,22 @@
   },
   "results": {
     "Nearest Driver (Baseline)": {
-      "fresh_on_time_pct": 88.89,
-      "food_wasted_units": 45.0,
-      "avg_delivery_time_min": 66.93,
-      "km_per_unit": 9.26,
-      "overall_delivered_pct": 76.0,
-      "total_delivered_units": 160.0,
-      "episode_reward": -4.55
+      "fresh_on_time_pct": 70.37,
+      "food_wasted_units": 24.0,
+      "avg_delivery_time_min": 56.42,
+      "km_per_unit": 10.79,
+      "overall_delivered_pct": 88.0,
+      "total_delivered_units": 181.0,
+      "episode_reward": 22.95
     },
     "DQN (Selected)": {
-      "fresh_on_time_pct": 74.07,
-      "food_wasted_units": 65.0,
-      "avg_delivery_time_min": 67.72,
-      "km_per_unit": 9.31,
-      "overall_delivered_pct": 64.0,
-      "total_delivered_units": 140.0,
-      "episode_reward": -91.91
+      "fresh_on_time_pct": 88.89,
+      "food_wasted_units": 25.0,
+      "avg_delivery_time_min": 61.14,
+      "km_per_unit": 10.37,
+      "overall_delivered_pct": 83.0,
+      "total_delivered_units": 180.0,
+      "episode_reward": 94.46
     }
   }
 }
