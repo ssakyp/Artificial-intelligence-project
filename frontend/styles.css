@@ -531,6 +531,11 @@ button:disabled { cursor: progress; opacity: 0.7; }
 }
 .route-loader-progress { font-size: 13.5px; font-weight: 600; }
 .route-loader-note { margin-top: 8px; font-size: 13px; color: var(--muted); }
+.route-loader[data-state="loading"] .route-loader-failed,
+.route-loader[data-state="failed"] .route-loader-loading { display: none; }
+.route-loader-error { margin-top: 8px; font-size: 14px; }
+.route-loader-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.route-loader-actions button { height: 36px; }
 .arena.is-loading { opacity: 0.45; }
 
 .map-card {

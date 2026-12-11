@@ -157,12 +157,22 @@
     </div>
 
     <div id="arena" class="arena">
-      <div id="routeLoader" class="route-loader" role="status" hidden>
+      <div id="routeLoader" class="route-loader" data-state="loading" hidden>
         <div class="route-loader-card">
-          <p class="route-loader-title">Loading road routes</p>
-          <div class="route-loader-track"><span id="routeLoaderBar" class="route-loader-bar"></span></div>
-          <p id="routeLoaderProgress" class="route-loader-progress">0 of 0 trips</p>
-          <p class="route-loader-note">The day starts once every trip follows real roads. Each scenario downloads once, then loads from the cache.</p>
+          <div class="route-loader-loading" role="status">
+            <p class="route-loader-title">Loading road routes</p>
+            <div class="route-loader-track"><span id="routeLoaderBar" class="route-loader-bar"></span></div>
+            <p id="routeLoaderProgress" class="route-loader-progress">0 of 0 trips</p>
+            <p class="route-loader-note">The day starts once every trip follows real roads. Each scenario downloads once, then loads from the cache.</p>
+          </div>
+          <div class="route-loader-failed" role="alert">
+            <p class="route-loader-title">Couldn't load road routes</p>
+            <p id="routeLoaderError" class="route-loader-error"></p>
+            <div class="route-loader-actions">
+              <button id="routeRetryButton" type="button" class="primary">Try again</button>
+              <button id="routeStraightButton" type="button" class="quiet">Play with straight lines</button>
+            </div>
+          </div>
         </div>
       </div>
       <section class="map-card" aria-labelledby="policyTitle">
