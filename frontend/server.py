@@ -8,12 +8,13 @@ Then open http://127.0.0.1:8080 in your browser.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sys
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Mapping
 from urllib.parse import parse_qs, urlparse
 
 # Ensure project root is on sys.path
@@ -30,6 +31,9 @@ from frontend.road_routes import RoadRouter, RoutingUnavailableError, parse_trip
 
 
 _MODEL_CACHE: Dict[str, Any] = {}
+LOGGER = logging.getLogger(__name__)
+SIMULATE_ENDPOINT = "/api/simulate"
+BASELINE_POLICY = "nearest"
 ROUTES_ENDPOINT = "/api/routes"
 ROUTE_CACHE_PATH = Path(ROOT_DIR) / ".cache" / "road_routes.json"
 _ROAD_ROUTER = RoadRouter(ROUTE_CACHE_PATH)
@@ -239,38 +243,53 @@ def _simulate_trace(
     }
 
 
+def _parse_simulation_settings(query: Dict[str, List[str]]) -> Dict[str, Any]:
+    def read(name: str, default: str) -> str:
+        return query.get(name, [default])[0]
+
+    return {
+        "policy_name": read("policy", "dqn"),
+        "orders": int(read("orders", "100")),
+        "drivers": int(read("drivers", "20")),
+        "k": int(read("k", "5")),
+        "fresh_penalty": float(read("fresh_penalty", "-15.0")),
+        "reject_prob": float(read("reject_prob", "0.1")),
+        "regime": read("regime", "mixed"),
+        "seed": int(read("seed", "42")),
+    }
+
+
 class DispatchHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=os.path.dirname(__file__), **kwargs)
 
     def do_GET(self):
         parsed = urlparse(self.path)
-        if parsed.path == "/api/simulate":
-            qs = parse_qs(parsed.query)
-            policy = qs.get("policy", ["dqn"])[0]
-            orders = int(qs.get("orders", ["100"])[0])
-            drivers = int(qs.get("drivers", ["20"])[0])
-            k = int(qs.get("k", ["5"])[0])
-            fresh_penalty = float(qs.get("fresh_penalty", ["-15.0"])[0])
-            reject_prob = float(qs.get("reject_prob", ["0.1"])[0])
-            regime = qs.get("regime", ["mixed"])[0]
-            seed = int(qs.get("seed", ["42"])[0])
-
-            selected_trace = _simulate_trace(
-                policy, orders, drivers, k, fresh_penalty, reject_prob, regime, seed
-            )
-            baseline_trace = _simulate_trace(
-                "nearest", orders, drivers, k, fresh_penalty, reject_prob, regime, seed
-            )
-            payload = json.dumps({"selected": selected_trace, "baseline": baseline_trace}).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(payload)))
-            self.end_headers()
-            self.wfile.write(payload)
+        if parsed.path == SIMULATE_ENDPOINT:
+            self._handle_simulate(parse_qs(parsed.query))
             return
 
         super().do_GET()
+
+    def _handle_simulate(self, query: Dict[str, List[str]]) -> None:
+        try:
+            settings = _parse_simulation_settings(query)
+        except ValueError as error:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"A setting has an invalid value: {error}."})
+            return
+        try:
+            traces = {
+                "selected": _simulate_trace(**settings),
+                "baseline": _simulate_trace(**{**settings, "policy_name": BASELINE_POLICY}),
+            }
+        except Exception as error:
+            LOGGER.exception("Simulation failed for settings %s", settings)
+            self._send_json(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {"error": f"The simulation stopped with an error: {error}. Try other settings."},
+            )
+            return
+        self._send_json(HTTPStatus.OK, traces)
 
     def do_POST(self):
         if urlparse(self.path).path != ROUTES_ENDPOINT:
@@ -289,7 +308,7 @@ class DispatchHandler(SimpleHTTPRequestHandler):
             return
         self._send_json(HTTPStatus.OK, {"routes": routes})
 
-    def _send_json(self, status: HTTPStatus, body: Dict[str, object]) -> None:
+    def _send_json(self, status: HTTPStatus, body: Mapping[str, object]) -> None:
         payload = json.dumps(body).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
