@@ -25,10 +25,10 @@ class TabularQLearningAgent:
         self,
         k: int = 5,
         alpha: float = 0.15,
-        gamma: float = 0.95,
+        gamma: float = 0.96,
         epsilon: float = 1.0,
         epsilon_min: float = 0.05,
-        epsilon_decay: float = 0.992,
+        epsilon_decay: float = 0.994,
         seed: int = 42,
     ) -> None:
         self.k = k
@@ -38,34 +38,29 @@ class TabularQLearningAgent:
         self.epsilon_min = epsilon_min
         self.epsilon_decay = epsilon_decay
         self.rng = np.random.default_rng(seed)
+        # Optimistic initialization encourages exploring driver slots and strategic deferrals
         self.q_table: Dict[Tuple[int, ...], np.ndarray] = defaultdict(
-            lambda: np.zeros(self.k + 1, dtype=np.float64)
+            lambda: np.full(self.k + 1, 2.0, dtype=np.float64)
         )
 
     @staticmethod
     def discretize_state(obs: Dict[str, np.ndarray], k: int) -> Tuple[int, ...]:
-        """Map continuous pair + global features into a compact discrete state tuple."""
+        """Map 6-dim global + pair features into a compact 192-state discrete tuple."""
         mask = obs["action_mask"]
         pair = obs["pair_features"]
         glob = obs["global_features"]
 
-        n_feasible = int(np.sum(mask[:k]))
-        if n_feasible > 0:
-            dist_km = pair[0, 0] * 20.0
-            dist_bin = 0 if dist_km < 4.0 else (1 if dist_km < 10.0 else 2)
-            slack_min = pair[0, 2] * 60.0
-            slack_bin = 0 if slack_min < 15.0 else (1 if slack_min < 40.0 else 2)
-        else:
-            dist_bin = 3
-            slack_bin = 3
+        has_driver = int(np.sum(mask[:k]) > 0)
+        dist_bin = (0 if pair[0, 0] * 20.0 < 6.0 else 1) if has_driver else 0
+        is_fresh = int(glob[4] > 0.5)
+        other_fresh = int(glob[2] > 0.5)
+        is_rush = int(glob[1] > 0.5)
+        free_ratio = glob[3]
+        free_bin = 0 if free_ratio <= 0.25 else (1 if free_ratio <= 0.50 else 2)
+        slack_min = glob[5] * 120.0
+        slack_bin = 0 if slack_min < 45.0 else 1
 
-        is_fresh = int(glob[3] > 0.5)
-        queue_len = glob[1] * 10.0
-        queue_bin = 0 if queue_len <= 1.5 else (1 if queue_len <= 3.5 else 2)
-        free_ratio = glob[2]
-        free_bin = 0 if free_ratio < 0.25 else (1 if free_ratio < 0.6 else 2)
-
-        return (n_feasible, dist_bin, slack_bin, is_fresh, queue_bin, free_bin)
+        return (has_driver, dist_bin, is_fresh, other_fresh, is_rush, free_bin, slack_bin)
 
     def select_action(
         self, obs: Dict[str, np.ndarray], env: FoodRescueEnv | None = None, explore: bool = False
