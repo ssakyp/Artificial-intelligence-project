@@ -53,6 +53,10 @@ def run_policy_episode(
         done = term or trunc
     metrics = env.compute_metrics()
     metrics["episode_reward"] = round(total_reward, 2)
+    tot_acts = max(1, sum(env.action_counts))
+    metrics["slot0_pct"] = round(100.0 * env.action_counts[0] / tot_acts, 2)
+    metrics["alt_driver_pct"] = round(100.0 * sum(env.action_counts[1:k]) / tot_acts, 2)
+    metrics["wait_pct"] = round(100.0 * env.action_counts[k] / tot_acts, 2)
     return metrics
 
 
@@ -65,6 +69,9 @@ def summarize_results(df: pd.DataFrame, group_cols: List[str]) -> pd.DataFrame:
         "gap_to_cpsat_pct",
         "overall_delivered_pct",
         "episode_reward",
+        "slot0_pct",
+        "alt_driver_pct",
+        "wait_pct",
     ]
     rows = []
     for keys, grp in df.groupby(group_cols, sort=False):
@@ -224,11 +231,29 @@ def main() -> None:
     df_ablation.to_csv("results/eval_ablation_100.csv", index=False)
     summarize_results(df_ablation, ["variant"]).to_csv("results/summary_ablation.csv", index=False)
 
-    print("\n--- Summary (100 Orders, 30 Seeds) ---")
-    sub100 = summary_main[summary_main["n_orders"] == 100][
-        ["policy", "fresh_on_time_pct_fmt", "food_wasted_units_fmt", "avg_delivery_time_min_fmt", "km_per_unit_fmt", "gap_to_cpsat_pct_fmt"]
-    ]
-    print(sub100.to_string(index=False), flush=True)
+    print("\n--- Summary (All Scales, 30 Seeds) ---")
+    print(
+        summary_main[
+            ["n_orders", "policy", "fresh_on_time_pct_fmt", "food_wasted_units_fmt", "avg_delivery_time_min_fmt", "km_per_unit_fmt", "gap_to_cpsat_pct_fmt"]
+        ].to_string(index=False),
+        flush=True,
+    )
+    print("\n--- Regimes (100 Orders, 30 Seeds) ---")
+    reg_sum = pd.read_csv("results/summary_regimes.csv")
+    print(
+        reg_sum[
+            ["regime", "policy", "fresh_on_time_pct_fmt", "food_wasted_units_fmt", "gap_to_cpsat_pct_fmt"]
+        ].to_string(index=False),
+        flush=True,
+    )
+    print("\n--- Ablations (100 Orders, 30 Seeds) ---")
+    abl_sum = pd.read_csv("results/summary_ablation.csv")
+    print(
+        abl_sum[
+            ["variant", "fresh_on_time_pct_fmt", "food_wasted_units_fmt", "wait_pct_fmt"]
+        ].to_string(index=False),
+        flush=True,
+    )
 
 
 if __name__ == "__main__":
