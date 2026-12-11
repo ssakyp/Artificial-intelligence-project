@@ -12,11 +12,11 @@ import {
   attachDecisionFeed, clearComparison, renderComparison, resetDecisionFeed, updateDecisionFeed,
 } from "./sidebar.js";
 
-const POLICY_LABELS = Object.freeze({
-  dqn: "Pair-Scoring DQN",
-  q_learning: "Tabular Q-learning",
-  fcfs: "First come, first served",
-  random: "Random driver",
+const POLICY_NAMES = Object.freeze({
+  dqn: { full: "Pair-Scoring DQN", short: "DQN" },
+  q_learning: { full: "Tabular Q-learning", short: "Q-learning" },
+  fcfs: { full: "First come, first served", short: "FCFS" },
+  random: { full: "Random driver", short: "Random" },
 });
 const SCENARIO_FIELDS = Object.freeze(["policy", "orders", "drivers", "k", "seed", "fresh_penalty", "reject_prob", "regime"]);
 const PlayLabel = Object.freeze({ Pause: "Pause", Play: "Play", Replay: "Replay day" });
@@ -124,14 +124,14 @@ function showRunError(error) {
 }
 
 function applySimulation({ selected, baseline }) {
-  const policyLabel = POLICY_LABELS[selected.policy] ?? selected.policy;
+  const policyName = POLICY_NAMES[selected.policy] ?? { full: selected.policy, short: selected.policy };
   appState.selectedData = selected;
   appState.baselineData = baseline;
   appState.sharedBounds = measureBounds(selected);
   appState.selectedEntity = null;
-  elements.policyTitle.textContent = policyLabel;
+  elements.policyTitle.textContent = policyName.full;
   elements.runNote.hidden = true;
-  renderComparison({ policyLabel, policyMetrics: selected.metrics, baselineMetrics: baseline.metrics });
+  renderComparison({ policyName, policyMetrics: selected.metrics, baselineMetrics: baseline.metrics });
   resetDecisionFeed();
   restartDay();
   void loadRoadRoutes();

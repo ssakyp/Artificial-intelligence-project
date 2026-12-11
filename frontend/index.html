@@ -13,7 +13,7 @@
   <aside class="sidebar">
     <header class="brand">
       <h1>Food rescue dispatch</h1>
-      <p class="subtitle">One simulated day in Pittsburgh: a learned dispatch policy against always sending the nearest driver.</p>
+      <p class="subtitle">A learned dispatch policy against the nearest driver, over one day in Pittsburgh.</p>
     </header>
 
     <form id="scenarioForm" class="scenario">
@@ -27,7 +27,7 @@
           <option value="random">Random driver</option>
         </select>
       </div>
-      <div class="field-grid">
+      <div class="field-row">
         <div class="field">
           <label for="orders">Orders</label>
           <input id="orders" name="orders" type="number" value="100" min="10" max="500" step="1" required />
@@ -36,14 +36,14 @@
           <label for="drivers">Drivers</label>
           <input id="drivers" name="drivers" type="number" value="20" min="3" max="50" step="1" required />
         </div>
-      </div>
-      <div class="field">
-        <label for="regime">Demand pattern</label>
-        <select id="regime" name="regime">
-          <option value="mixed" selected>Mixed, with peaks</option>
-          <option value="quiet">Quiet, spread out</option>
-          <option value="busy">Busy rush</option>
-        </select>
+        <div class="field">
+          <label for="regime">Demand pattern</label>
+          <select id="regime" name="regime">
+            <option value="mixed" selected>Mixed peaks</option>
+            <option value="quiet">Quiet</option>
+            <option value="busy">Busy rush</option>
+          </select>
+        </div>
       </div>
 
       <details class="advanced">
@@ -75,15 +75,21 @@
       <p id="runError" class="run-error" role="alert" hidden></p>
     </form>
 
-    <section class="results" aria-labelledby="resultsHeading">
+    <section id="results" class="results" aria-labelledby="resultsHeading">
       <h2 id="resultsHeading">End-of-day results</h2>
       <p id="verdict" class="verdict" aria-live="polite">Running the first simulation…</p>
-      <table id="comparison" class="comparison">
+      <div class="results-legend" aria-hidden="true">
+        <span><span class="swatch-line policy"></span><span data-policy-heading>Policy</span></span>
+        <span><span class="swatch-line baseline"></span>Nearest driver</span>
+      </div>
+      <div id="metricGrid" class="metric-grid" aria-hidden="true"></div>
+      <table id="comparison" class="visually-hidden">
+        <caption>End-of-day results</caption>
         <thead>
           <tr>
-            <th scope="col"><span class="visually-hidden">Measure</span></th>
-            <th scope="col"><span class="swatch-line policy" aria-hidden="true"></span><span data-policy-heading>Policy</span></th>
-            <th scope="col"><span class="swatch-line baseline" aria-hidden="true"></span>Nearest driver</th>
+            <th scope="col">Measure</th>
+            <th scope="col" data-policy-heading>Policy</th>
+            <th scope="col">Nearest driver</th>
             <th scope="col">Difference</th>
           </tr>
         </thead>
