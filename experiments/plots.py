@@ -215,9 +215,10 @@ def _plot_rush_hour_and_behavior(charts_dir: str, dqn_path: str = "checkpoints/d
     ax2.set_yticks(y)
     ax2.set_yticklabels(y_labels, fontsize=9)
     ax2.set_xlim(0, 100)
+    ax2.set_ylim(-0.6, len(y_labels) - 0.15)
     ax2.set_xlabel("Action Share (%)")
-    ax2.set_title("What DQN Learned: Strategic Non-Fresh Deferral")
-    ax2.legend(loc="lower right", fontsize=8)
+    ax2.set_title("What DQN Learned: Strategic Non-Fresh Deferral", pad=26)
+    ax2.legend(loc="upper center", bbox_to_anchor=(0.5, 1.13), ncol=3, frameon=False, fontsize=7.8)
 
     fig.tight_layout()
     fig.savefig(os.path.join(charts_dir, "rush_hour_and_behavior.png"))

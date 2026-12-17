@@ -1,10 +1,11 @@
+import { ThemeMode, appState } from "./state.js";
+import { getMapPalette } from "./palette.js";
+
 const TILE_SIZE = 256;
 const MAX_TILE_ZOOM = 18;
 const MAP_PADDING = 28;
 const TILE_SEAM_OVERLAP_PX = 0.5;
-export const MAP_BACKGROUND_COLOR = '#eef1ef';
-const MAP_WASH_COLOR = 'rgba(255, 255, 255, 0.3)';
-const TILE_TONE_FILTER = 'saturate(0.6) contrast(0.92) brightness(1.03)';
+export const MAP_BACKGROUND_COLOR = "#eef1ef";
 export const TILE_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors';
 
@@ -37,7 +38,7 @@ export function fitMapView(bounds, size) {
   };
 }
 
-function toWorldPixels(point) {
+export function toWorldPixels(point) {
   const sinLat = Math.sin((point.lat * Math.PI) / 180);
   return [
     ((point.lon + 180) / 360) * TILE_SIZE,
@@ -54,14 +55,16 @@ export function projectToScreen(view, point) {
 }
 
 export function drawMapBackground(ctx, view) {
-  ctx.fillStyle = MAP_BACKGROUND_COLOR;
+  const theme = appState.theme;
+  const palette = getMapPalette(theme);
+  ctx.fillStyle = palette.MapBackground;
   ctx.fillRect(0, 0, view.w, view.h);
-  drawBasemap(ctx, view);
-  ctx.fillStyle = MAP_WASH_COLOR;
+  drawBasemap(ctx, view, theme);
+  ctx.fillStyle = palette.MapWash;
   ctx.fillRect(0, 0, view.w, view.h);
 }
 
-function drawBasemap(ctx, view) {
+function drawBasemap(ctx, view, theme) {
   const zoom = Math.max(
     0,
     Math.min(MAX_TILE_ZOOM, Math.round(Math.log2(view.scale))),
@@ -83,10 +86,11 @@ function drawBasemap(ctx, view) {
     for (let column = firstColumn; column <= lastColumn; column++) {
       const wrappedColumn = ((column % tileCount) + tileCount) % tileCount;
       const tile = loadTile({ zoom, x: wrappedColumn, y: row });
-      if (tile.tonedImage) {
+      const tonedImage = getTonedTile(tile, theme);
+      if (tonedImage) {
         const size = tileScreenSize + TILE_SEAM_OVERLAP_PX;
         ctx.drawImage(
-          tile.tonedImage,
+          tonedImage,
           worldOriginX + column * tileScreenSize,
           worldOriginY + row * tileScreenSize,
           size,
@@ -104,12 +108,12 @@ function loadTile(coordinate) {
 }
 
 function requestTile(url) {
-  const tile = { tonedImage: null };
+  const tile = { rawImage: null, toned: { [ThemeMode.Light]: null, [ThemeMode.Dark]: null } };
   const image = new Image();
   image.addEventListener(
-    'load',
+    "load",
     () => {
-      tile.tonedImage = toneTile(image);
+      tile.rawImage = image;
     },
     { once: true },
   );
@@ -117,12 +121,20 @@ function requestTile(url) {
   return tile;
 }
 
-function toneTile(image) {
-  const canvas = document.createElement('canvas');
+function getTonedTile(tile, theme) {
+  if (!tile.rawImage) return null;
+  if (!tile.toned[theme]) {
+    tile.toned[theme] = toneTile(tile.rawImage, getMapPalette(theme).TileFilter);
+  }
+  return tile.toned[theme];
+}
+
+function toneTile(image, filter) {
+  const canvas = document.createElement("canvas");
   canvas.width = image.naturalWidth;
   canvas.height = image.naturalHeight;
-  const toneContext = canvas.getContext('2d');
-  toneContext.filter = TILE_TONE_FILTER;
+  const toneContext = canvas.getContext("2d");
+  toneContext.filter = filter;
   toneContext.drawImage(image, 0, 0);
   return canvas;
 }

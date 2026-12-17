@@ -67,6 +67,7 @@ class FoodRescueEnv(gym.Env):
         max_waits_per_order: int = 8,
         seed: int = 42,
         include_freshness_feature: bool = True,
+        max_trips_per_driver: int = 0,
         data_dir: Optional[str] = None,
     ) -> None:
         super().__init__()
@@ -83,6 +84,7 @@ class FoodRescueEnv(gym.Env):
         self.max_waits_per_order = max_waits_per_order
         self.base_seed = seed
         self.include_freshness_feature = include_freshness_feature
+        self.max_trips_per_driver = max(0, int(max_trips_per_driver))
         self.data_dir = data_dir
 
         # Pair feature dim = 6: [norm_dist, norm_cap_ratio, norm_slack, is_fresh, norm_driver_rem_shift, is_valid]
@@ -232,6 +234,8 @@ class FoodRescueEnv(gym.Env):
         candidates: List[Tuple[int, float, int]] = []
         for d_idx, ds in enumerate(self.driver_states):
             d = ds.driver
+            if self.max_trips_per_driver > 0 and ds.assigned_orders >= self.max_trips_per_driver:
+                continue
             if d.capacity < order.quantity:
                 continue
             if ds.free_at > self.current_time or ds.cooldown_until > self.current_time:

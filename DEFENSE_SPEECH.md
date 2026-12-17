@@ -1,9 +1,9 @@
-# Final Defense Speaking Script (14 Slides · ~12–14 Minutes)
+# Final Defense Speaking Script (15 Slides · ~13–15 Minutes)
 
 **Order of Speakers:**
 1. **Nurkin Aidar** — Slides 1–5 (~4 min)
 2. **Zhashkeyev Aikhan** — Slides 6–9 (~4 min)
-3. **Sultan Sakyp** — Slides 10–14 + Live Demo (~4.5 min)
+3. **Sultan Sakyp** — Slides 10–15 + Live Interactive Demo (~5.5 min)
 
 ---
 
@@ -13,9 +13,9 @@
 > "Good morning/afternoon, Professor. I'm **Aidar**, and together with **Aikhan** and **Sultan**, our project is **Learning to Dispatch Rescued Food**—an AI system that learns how to match food donations to volunteer drivers."
 
 ### Slide 2 · Team & Ownership
-> "We divided the codebase into three independent modules:
+> "We divided the codebase into three independent modules integrated into one live command center:
 > - **Sultan** built the FoodGo data pipeline, Gymnasium MDP simulator, and CP-SAT offline oracle.
-> - **I** built the heuristic baselines—Random, FCFS, Nearest Driver—and Tabular Q-Learning for 20-order benchmarks.
+> - **I** built the heuristic baselines—Random, FCFS, Nearest Driver—the 192-state discretization, Tabular Q-Learning for 20-order benchmarks, and the interactive XAI Command Center & AI Lab.
 > - **Aikhan** built the Pair-Scoring DQN, 30-seed evaluation suite, ablations, and charts."
 
 ### Slide 3 · Broader Context
@@ -54,14 +54,14 @@
 > We test **Quiet**, **Busy** (rush-hour spikes), and **Mixed** regimes with `10%` driver rejections across **30 held-out seeds (1000–1029)**."
 
 ### Slide 9 · 30-Seed Benchmark (100 Orders)
-> "Here are the 30-seed results on 100 orders:
+> "Here are the 30-seed results across all 5 proposal metrics on 100 orders:
 > - Offline **CP-SAT** is the upper bound at **96.16%** fresh on-time.
 > - **Pair-Scoring DQN** reaches **87.19%** fresh on-time, beating **Nearest Driver** (**50.99%**) by **+36.2 percentage points**.
-> - DQN also delivers faster (**61.5** vs. **64.1 minutes**) and drives fewer kilometers per unit (**9.87** vs. **10.44 km**). Now Sultan will break down regimes, ablations, critique, and the live demo."
+> - DQN also delivers faster (**61.5** vs. **64.1 minutes**) and drives fewer kilometers per unit (**9.87** vs. **10.44 km**). Now Sultan will break down regimes, ablations, learned behavior, critique, and the live demo."
 
 ---
 
-## Part 3: Sultan Sakyp (Slides 10–14)
+## Part 3: Sultan Sakyp (Slides 10–15)
 
 ### Slide 10 · Quiet vs. Busy Hour Regimes
 > "Thanks, Aikhan. Splitting the 100-order day by congestion shows *why* RL helps:
@@ -70,17 +70,27 @@
 
 ### Slide 11 · Ablation & Scaling (`20 → 500` Orders)
 > "On the left, our remove-one-part ablation proves the agent actually learned urgency: removing the freshness feature drops DQN from **87.19%** to **70.16%**, and removing the spoilage penalty drops it to **57.70%** (as its deferral rate falls from `66.5%` to `33.1%`).
-> On the right, across scales: on 20 orders Tabular Q-Learning hits **85.81%**, and on 500 orders warm-started DQN keeps **65.39%** vs. Nearest Driver's **26.41%** (**+39 pp**) while reducing total waste."
+> On the right, across scales: on 20 orders **Tabular Q-Learning** hits **85.81%** (marked in teal), and on 500 orders warm-started **DQN** keeps **65.39%** vs. Nearest Driver's **26.41%** (**+39 pp**) while reducing total waste."
 
-### Slide 12 · Critical Reflection (Flaws & Limitations)
+### Slide 12 · What DQN Learned (Explainability & Rush-Hour Mechanics)
+> "Opening the black box confirms *how* the policy achieves these gains:
+> - On the left, during the lunch (`11:30`) and afternoon (`14:45`) arrival spikes, Nearest Driver's cumulative fresh spoilage shoots up to **~8.6 orders/day**, whereas DQN stays flat around **~2.3**.
+> - On the right, without any hard-coded priority rules, DQN learned to **defer 76% of shelf-stable orders** during busy hours while dispatching **64% of fresh orders immediately**—effectively reserving fleet capacity for perishable food."
+
+### Slide 13 · Critical Reflection (Flaws & Limitations)
 > "To be transparent about limitations:
 > 1. **Fresh vs. Non-Fresh Trade-Off:** Deferring non-fresh orders rescues `+36.2%` more fresh food on 100 orders, but slightly increases non-fresh waste (`32.03` vs. `30.90` units).
 > 2. **Coarse Tabular State Space:** On 20 orders, 192-state Q-Learning rescues `85.81%` fresh food but wastes `8.57` vs. `5.50` total units.
 > 3. **Multi-Stop Batching Gap:** Single-order dispatch still trails CP-SAT (`87.19%` vs. `96.16%`) because CP-SAT schedules across known future arrivals.
 > 4. **Simulator Assumptions:** Synthetic rush spikes and uniform 10% rejections simplify real volunteer behavior."
 
-### Slide 13 · Ethics & Safety (LO7)
-> "For real-world deployment, distance penalties (`-0.05/km`) risk **starving distant shelters**, and learned policies can **burn out reliable volunteers**. We recommend neighborhood fairness quotas, driver dispatch caps, and keeping human coordinators in the loop."
+### Slide 14 · Ethics & Safety (LO7)
+> "For real-world deployment, distance penalties (`-0.05/km`) risk **starving distant shelters**, and learned policies can **burn out reliable volunteers**. We recommend neighborhood quotas, driver dispatch caps, and human-in-the-loop oversight.
+> Better yet, we actually **implemented and verified** the driver dispatch cap live: capping drivers at **≤5 trips/day** cuts Gini workload inequality from **`0.30` to `0.25`** and reduces total waste (`59 → 52` units) with **zero drop in fresh food rescued (`82.3%`)**."
 
-### Slide 14 · Live Code Demo
-> "Finally, here is our live demo (`run_demo.py`), which runs any parameter combination in under 2 seconds using saved checkpoints—and we also built a standalone executable and a split-screen Pittsburgh map visualizer. Let's run it now with any parameters you'd like to test."
+### Slide 15 · Live Code & Interactive Command Center Demo
+> "Finally, here is our live demo—both the reproducible CLI (`run_demo.py`, running in under 2 seconds) and our **FoodRescue AI Command Center** (`http://127.0.0.1:8080`), where we can show four things right now:
+> 1. **Split-Screen Pittsburgh Map** with real OSRM roads and live `82.3% vs 47.1%` scoreboard.
+> 2. **Beat-the-AI Quiz (`C`)** — Professor, before we reveal the Q-values, would you dispatch or hold a rush-hour box?
+> 3. **Counterfactual What-If XAI** — click an order and flip `Non-fresh → Fresh` live on PyTorch to watch DQN instantly reverse its decision on the map.
+> 4. **AI Lab (`L`)** — benchmark all 7 models + CP-SAT on any parameters you choose in 2 seconds, or **Train Live** a brand-new DQN from scratch in 4 seconds and deploy it straight onto the Pittsburgh map!"

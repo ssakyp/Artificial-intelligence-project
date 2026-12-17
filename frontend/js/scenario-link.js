@@ -14,7 +14,12 @@ export function applyScenarioFromUrl({ form, fieldNames }) {
 }
 
 function trySetField(field, value) {
-  if (!field || !isValueOfFieldType(field, value)) return false;
+  if (!field) return false;
+  if (field.type === "checkbox") {
+    field.checked = value === "1" || value === "true" || value === "on";
+    return true;
+  }
+  if (!isValueOfFieldType(field, value)) return false;
   const previousValue = field.value;
   field.value = value;
   const isAccepted = field.value === value && field.checkValidity();

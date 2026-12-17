@@ -57,6 +57,10 @@ export function listRemainingPoints(path, position) {
   return [position.point, ...path.points.slice(position.segmentIndex + 1)];
 }
 
+export function listCompletedPoints(path, position) {
+  return [...path.points.slice(0, position.segmentIndex + 1), position.point];
+}
+
 export function measureHeading(screenPoints) {
   const [fromX, fromY] = screenPoints[0];
   const [towardX, towardY] =

@@ -1,133 +1,323 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Food Rescue Dispatch Command Center</title>
+  <title>FoodRescue AI — Dispatch Visualizer</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-  <link rel="preload" href="fonts/barlow-400.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="fonts/barlow-condensed-600.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/jakarta-400.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/jakarta-600.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/jakarta-700.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/jetbrains-600.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <aside class="sidebar">
+  <aside id="sidebar" class="sidebar">
     <header class="brand">
-      <h1>Food rescue dispatch</h1>
-      <p class="subtitle">A learned dispatch policy against the nearest driver, over one day in Pittsburgh.</p>
+      <div class="brand-row">
+        <div class="brand-id">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path d="M5 17C5 10.5 10.5 5 19 5C19 13.5 13.5 19 7 19C6.2 19 5.5 18.8 5 18.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M5 19L13 11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              <circle cx="15.5" cy="8.5" r="1.8" fill="currentColor"/>
+            </svg>
+          </div>
+          <div>
+            <h1>FoodRescue <span class="brand-accent">AI</span></h1>
+            <p class="subtitle">Pittsburgh · RL Food Dispatch</p>
+          </div>
+        </div>
+        <div class="brand-actions">
+          <button id="helpButton" type="button" class="icon-circle-btn" title="Shortcuts (?)" aria-label="Shortcuts">?</button>
+          <button id="themeToggle" type="button" class="icon-pill-btn" title="Light / dark theme (D)" aria-pressed="true">
+            <span id="themeIcon" aria-hidden="true">☀</span>
+            <span id="themeLabel">Light</span>
+          </button>
+        </div>
+      </div>
+
+      <nav class="tab-bar" role="tablist" aria-label="Sidebar views">
+        <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="insights">
+          <span>Results</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="controls">
+          <span>Setup</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="xai">
+          <span>Why AI</span>
+          <span id="xaiTabCount" class="tab-badge">0</span>
+        </button>
+      </nav>
     </header>
 
-    <form id="scenarioForm" class="scenario">
-      <h2>Scenario</h2>
-      <div class="field">
-        <label for="policy">Dispatch policy</label>
-        <select id="policy" name="policy">
-          <option value="dqn" selected>Pair-Scoring DQN</option>
-          <option value="q_learning">Tabular Q-learning</option>
-          <option value="fcfs">First come, first served</option>
-          <option value="random">Random driver</option>
-        </select>
-      </div>
-      <div class="field-row">
-        <div class="field">
-          <label for="orders">Orders</label>
-          <input id="orders" name="orders" type="number" value="100" min="10" max="500" step="1" required />
-        </div>
-        <div class="field">
-          <label for="drivers">Drivers</label>
-          <input id="drivers" name="drivers" type="number" value="20" min="3" max="50" step="1" required />
-        </div>
-        <div class="field">
-          <label for="regime">Demand pattern</label>
-          <select id="regime" name="regime">
-            <option value="mixed" selected>Mixed peaks</option>
-            <option value="quiet">Quiet</option>
-            <option value="busy">Busy rush</option>
-          </select>
-        </div>
-      </div>
+    <div class="sidebar-body">
+      <!-- TAB 1: SETUP -->
+      <section class="tab-pane" data-pane="controls" hidden>
+        <form id="scenarioForm" class="scenario">
+          <div class="panel-card">
+            <div class="card-head">
+              <h2>1-Click Demos</h2>
+            </div>
+            <div id="presetBar" class="preset-grid" role="group" aria-label="Quick defense demos">
+              <button type="button" class="preset-card" data-preset="busy_rush">
+                <span class="preset-title">Busy Rush</span>
+                <span class="preset-sub">DQN vs Nearest · CP-SAT</span>
+              </button>
+              <button type="button" class="preset-card" data-preset="ablation_duel">
+                <span class="preset-title">Ablation Duel</span>
+                <span class="preset-sub">DQN vs No-Penalty</span>
+              </button>
+              <button type="button" class="preset-card" data-preset="q_small">
+                <span class="preset-title">Q-Learning</span>
+                <span class="preset-sub">20 orders · 192 states</span>
+              </button>
+              <button type="button" class="preset-card" data-preset="fairness_cap">
+                <span class="preset-title">Fairness Cap</span>
+                <span class="preset-sub">Max 5 trips / driver</span>
+              </button>
+              <button type="button" class="preset-card" data-preset="city_500">
+                <span class="preset-title">City Scale</span>
+                <span class="preset-sub">500 orders · 50 drivers</span>
+              </button>
+              <button type="button" class="preset-card" data-preset="stress_reject">
+                <span class="preset-title">30% Declines</span>
+                <span class="preset-sub">High rejection test</span>
+              </button>
+            </div>
+          </div>
 
-      <details class="advanced">
-        <summary>Advanced settings</summary>
-        <div class="field">
-          <label for="k">Drivers considered per order</label>
-          <input id="k" name="k" type="number" value="5" min="1" max="15" step="1" required aria-describedby="kHint" />
-          <p class="hint" id="kHint">How many nearby drivers the policy chooses between.</p>
-        </div>
-        <div class="field">
-          <label for="reject_prob">Chance a driver declines</label>
-          <input id="reject_prob" name="reject_prob" type="number" value="0.1" min="0" max="0.9" step="0.05" required aria-describedby="rejectHint" />
-          <p class="hint" id="rejectHint">From 0 to 0.9. A declined order goes back in the queue.</p>
-        </div>
-        <div class="field">
-          <label for="fresh_penalty">Spoiled fresh food penalty</label>
-          <input id="fresh_penalty" name="fresh_penalty" type="number" value="-15" step="1" required aria-describedby="penaltyHint" />
-          <p class="hint" id="penaltyHint">Reward lost each time fresh food spoils.</p>
-        </div>
-        <div class="field">
-          <label for="seed">Random seed</label>
-          <input id="seed" name="seed" type="number" value="1002" step="1" required aria-describedby="seedHint" />
-          <p class="hint" id="seedHint">The same seed gives the same orders and drivers.</p>
-        </div>
-      </details>
+          <div class="panel-card">
+            <div class="card-head">
+              <h2>Compare</h2>
+            </div>
 
-      <div class="run-actions">
-        <button id="runButton" type="submit" class="primary run-button">Run simulation</button>
-        <button id="copyLinkButton" type="button" class="quiet copy-link-button" title="Copy a link that opens this scenario at the current time" disabled>Copy link</button>
-      </div>
-      <p id="runNote" class="run-note" hidden>Settings changed. Run the simulation to update the maps.</p>
-      <p id="runError" class="run-error" role="alert" hidden></p>
-      <p id="copyStatus" class="visually-hidden" aria-live="polite"></p>
-    </form>
+            <div class="field-pair">
+              <div class="field">
+                <label for="policy">Left map</label>
+                <div class="select-wrap">
+                  <select id="policy" name="policy">
+                    <option value="dqn" selected>Pair-Scoring DQN</option>
+                    <option value="q_learning">Tabular Q-learning</option>
+                    <option value="dqn_no_fresh">DQN (No Fresh Feat)</option>
+                    <option value="dqn_no_spoil">DQN (No Spoil Pen)</option>
+                    <option value="nearest">Nearest driver</option>
+                    <option value="fcfs">FCFS</option>
+                    <option value="random">Random</option>
+                    <option value="live_trained" hidden>★ Live-Trained RL</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="baseline">Right map</label>
+                <div class="select-wrap">
+                  <select id="baseline" name="baseline">
+                    <option value="nearest" selected>Nearest driver</option>
+                    <option value="dqn">Pair-Scoring DQN</option>
+                    <option value="dqn_no_spoil">DQN (No Spoil Pen)</option>
+                    <option value="dqn_no_fresh">DQN (No Fresh Feat)</option>
+                    <option value="q_learning">Tabular Q-learning</option>
+                    <option value="fcfs">FCFS</option>
+                    <option value="random">Random</option>
+                    <option value="live_trained" hidden>★ Live-Trained RL</option>
+                  </select>
+                </div>
+              </div>
+            </div>
 
-    <section id="results" class="results" aria-labelledby="resultsHeading">
-      <h2 id="resultsHeading">End-of-day results</h2>
-      <p id="verdict" class="verdict" aria-live="polite">Running the first simulation…</p>
-      <div class="results-legend" aria-hidden="true">
-        <span><span class="swatch-line policy"></span><span data-policy-heading>Policy</span></span>
-        <span><span class="swatch-line baseline"></span>Nearest driver</span>
-      </div>
-      <figure class="delivery-chart">
-        <figcaption class="chart-title">Fresh orders delivered over the day</figcaption>
-        <p id="chartReadout" class="chart-readout" aria-hidden="true"></p>
-        <div id="deliveryChart" class="chart-plot"></div>
-        <p class="chart-hint">Hover to compare any minute, click to jump there.</p>
-      </figure>
-      <div id="metricGrid" class="metric-grid" aria-hidden="true"></div>
-      <table id="comparison" class="visually-hidden">
-        <caption>End-of-day results</caption>
-        <thead>
-          <tr>
-            <th scope="col">Measure</th>
-            <th scope="col" data-policy-heading>Policy</th>
-            <th scope="col">Nearest driver</th>
-            <th scope="col">Difference</th>
-          </tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-    </section>
+            <div class="field-row">
+              <div class="field">
+                <label for="orders">Orders</label>
+                <input id="orders" name="orders" type="number" value="100" min="10" max="500" step="1" required />
+              </div>
+              <div class="field">
+                <label for="drivers">Drivers</label>
+                <input id="drivers" name="drivers" type="number" value="20" min="3" max="50" step="1" required />
+              </div>
+              <div class="field">
+                <label for="regime">Demand</label>
+                <div class="select-wrap">
+                  <select id="regime" name="regime">
+                    <option value="mixed" selected>Mixed</option>
+                    <option value="quiet">Quiet</option>
+                    <option value="busy">Busy rush</option>
+                  </select>
+                </div>
+              </div>
+            </div>
 
-    <section class="decisions" aria-labelledby="decisionsHeading">
-      <h2 id="decisionsHeading">Policy decisions</h2>
-      <p class="hint">Select one to find the order on both maps.</p>
-      <p id="decisionEmpty" class="empty">No decisions yet. They appear here as orders come in.</p>
-      <ol id="decisionFeed" class="decision-feed"></ol>
-    </section>
+            <label class="toggle-row oracle-toggle">
+              <span class="toggle-copy">
+                <strong>CP-SAT Upper Bound</strong>
+                <small>Optimal benchmark (≤100 orders)</small>
+              </span>
+              <input id="with_cpsat" name="with_cpsat" type="checkbox" role="switch" />
+            </label>
+          </div>
+
+          <details class="panel-card advanced">
+            <summary>More settings</summary>
+            <div class="advanced-grid">
+              <div class="field">
+                <label for="k">Top-k drivers</label>
+                <input id="k" name="k" type="number" value="5" min="1" max="15" step="1" required />
+              </div>
+              <div class="field">
+                <label for="reject_prob">Decline rate</label>
+                <input id="reject_prob" name="reject_prob" type="number" value="0.1" min="0" max="0.9" step="0.05" required />
+              </div>
+              <div class="field">
+                <label for="fresh_penalty">Fresh penalty</label>
+                <input id="fresh_penalty" name="fresh_penalty" type="number" value="-15" step="1" required />
+              </div>
+              <div class="field">
+                <label for="seed">Seed</label>
+                <input id="seed" name="seed" type="number" value="1002" step="1" required />
+              </div>
+              <div class="field field-span-2">
+                <label for="max_trips">Driver trip cap (0 = off)</label>
+                <input id="max_trips" name="max_trips" type="number" value="0" min="0" max="50" step="1" required />
+              </div>
+            </div>
+          </details>
+
+          <div class="run-actions">
+            <button id="runButton" type="submit" class="primary run-button">Run</button>
+            <button id="copyLinkButton" type="button" class="quiet copy-link-button" title="Copy shareable link at current minute" disabled>Link</button>
+            <button id="exportJsonButton" type="button" class="quiet export-button" title="Export JSON report" disabled>JSON</button>
+          </div>
+          <p id="runNote" class="run-note" hidden>Settings changed — click Run.</p>
+          <p id="runError" class="run-error" role="alert" hidden></p>
+          <p id="copyStatus" class="visually-hidden" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <!-- TAB 2: RESULTS -->
+      <section id="results" class="tab-pane" data-pane="insights" aria-labelledby="resultsHeading">
+        <div class="hero-verdict-card">
+          <div class="hero-verdict-top">
+            <span id="resultsHeading" class="micro-tag">Fresh food rescued</span>
+            <span id="verdictDeltaPill" class="verdict-delta-pill">Loading…</span>
+          </div>
+          <div id="heroScoreboard" class="hero-scoreboard"></div>
+          <p id="verdict" class="verdict" aria-live="polite">Running simulation…</p>
+          <div id="impactStrip" class="impact-strip"></div>
+          <div id="oracleBanner" class="oracle-banner" hidden></div>
+        </div>
+
+        <div class="panel-card">
+          <div class="card-head">
+            <h2>Timeline</h2>
+            <div class="chart-mode-bar" role="group" aria-label="Chart metric">
+              <button type="button" class="chart-mode-btn is-active" data-chart-mode="saved">Saved</button>
+              <button type="button" class="chart-mode-btn" data-chart-mode="spoiled">Spoiled</button>
+              <button type="button" class="chart-mode-btn" data-chart-mode="fleet">Busy</button>
+            </div>
+          </div>
+          <div class="chart-subbar">
+            <p id="chartReadout" class="chart-readout" aria-hidden="true"></p>
+            <div class="results-legend" aria-hidden="true">
+              <span><span class="swatch-line policy"></span><span data-policy-heading>Policy</span></span>
+              <span><span class="swatch-line baseline"></span><span data-baseline-heading>Nearest</span></span>
+            </div>
+          </div>
+          <figure class="delivery-chart">
+            <div id="deliveryChart" class="chart-plot"></div>
+            <p class="chart-hint">Click chart to jump · Shaded = rush hours</p>
+          </figure>
+        </div>
+
+        <div id="metricGrid" class="metric-grid" aria-hidden="true"></div>
+        <table id="comparison" class="visually-hidden">
+          <caption>End-of-day results</caption>
+          <thead>
+            <tr>
+              <th scope="col">Measure</th>
+              <th scope="col" data-policy-heading>Policy</th>
+              <th scope="col" data-baseline-heading>Nearest</th>
+              <th scope="col">Diff</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+
+        <details class="panel-card analytics-details" open>
+          <summary>Strategy &amp; Fairness</summary>
+          <div class="analytics-block">
+            <h3>How AI decides</h3>
+            <div id="behaviorPanel"></div>
+          </div>
+          <div class="analytics-block">
+            <h3>Driver balance</h3>
+            <div id="workloadPanel"></div>
+          </div>
+        </details>
+      </section>
+
+      <!-- TAB 3: WHY AI (XAI) -->
+      <section class="tab-pane decisions-pane" data-pane="xai" aria-labelledby="decisionsHeading" hidden>
+        <div class="decisions-header">
+          <div class="card-head">
+            <h2 id="decisionsHeading">Decision Inspector</h2>
+            <span class="micro-tag">XAI</span>
+          </div>
+          <div id="decisionFilters" class="filter-bar" role="group" aria-label="Filter decisions">
+            <button type="button" class="filter-chip is-active" data-filter="all">All</button>
+            <button type="button" class="filter-chip" data-filter="fresh">Fresh</button>
+            <button type="button" class="filter-chip" data-filter="alt">Alt</button>
+            <button type="button" class="filter-chip" data-filter="defer">Held</button>
+            <button type="button" class="filter-chip" data-filter="rejected">Declined</button>
+          </div>
+        </div>
+
+        <div id="decisionInspector" class="xai-card" hidden></div>
+        <p id="inspectorTip" class="inspector-tip">Click any order on the map or below to see why AI chose it — and test <strong>What-If</strong> changes live.</p>
+        <p id="decisionEmpty" class="empty">Press Play or scrub forward to see decisions.</p>
+        <ol id="decisionFeed" class="decision-feed"></ol>
+      </section>
+    </div>
   </aside>
 
   <main class="workspace">
     <div class="playback" role="group" aria-label="Playback">
       <div class="transport">
+        <button id="sidebarToggle" type="button" class="quiet icon-button" title="Focus mode (F)" aria-label="Toggle sidebar" aria-expanded="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="3"/>
+            <line x1="9" y1="4" x2="9" y2="20"/>
+          </svg>
+        </button>
         <button id="playButton" type="button" class="primary play-button" data-icon="pause">
           <span class="button-icon" aria-hidden="true"></span><span id="playLabel">Pause</span>
         </button>
-        <button id="restartButton" type="button" class="quiet icon-button" data-icon="restart" aria-label="Restart day" title="Restart day">
+        <button id="restartButton" type="button" class="quiet icon-button" data-icon="restart" aria-label="Restart" title="Restart (Home)">
           <span class="button-icon" aria-hidden="true"></span>
         </button>
+        <button id="demoTourButton" type="button" class="moment-jump-btn" title="Guided highlights tour (T)" disabled>
+          <span aria-hidden="true">✦</span><span id="demoTourLabel">Tour</span>
+        </button>
+        <button id="challengeButton" type="button" class="quiz-trigger-btn" title="Beat-the-AI quiz (C)" disabled>
+          <span aria-hidden="true">⚡</span><span id="challengeLabel">Quiz</span>
+        </button>
+        <button id="labButton" type="button" class="lab-trigger-btn" title="All Policies, Train Live &amp; 30-Seed Results (L)">
+          <span aria-hidden="true">◈</span><span>AI Lab</span>
+        </button>
       </div>
-      <output id="clock" class="clock" for="scrubber">08:00</output>
+
+      <div class="clock-block">
+        <output id="clock" class="clock" for="scrubber">08:00</output>
+        <span id="rushBadge" class="rush-badge" hidden><span class="rush-dot" aria-hidden="true"></span>RUSH</span>
+      </div>
+
       <div class="timeline">
-        <input id="scrubber" type="range" min="480" max="1080" step="1" value="480" aria-label="Time of day" />
+        <div class="timeline-track-wrap">
+          <div id="timelineRushBands" class="timeline-rush-bands" aria-hidden="true">
+            <span class="rush-zone" style="left: 27.5%; width: 15%" title="Lunch rush"></span>
+            <span class="rush-zone" style="left: 60%; width: 15%" title="Afternoon rush"></span>
+          </div>
+          <input id="scrubber" type="range" min="480" max="1080" step="1" value="480" aria-label="Time of day" />
+          <div id="timelineMoments" class="timeline-moments" aria-label="Key moments"></div>
+        </div>
         <div class="hour-marks" aria-hidden="true">
           <span style="--at: 0">08:00</span>
           <span style="--at: 0.2">10:00</span>
@@ -137,35 +327,52 @@
           <span style="--at: 1">18:00</span>
         </div>
       </div>
+
       <div class="view-settings">
-        <label class="speed">
-          Speed
-          <select id="speed" title="Simulated minutes per real second">
-            <option value="0.5">0.5 min/s</option>
+        <div class="speed-group" role="group" aria-label="Speed">
+          <button type="button" class="speed-pill" data-speed="1">1×</button>
+          <button type="button" class="speed-pill is-active" data-speed="5">5×</button>
+          <button type="button" class="speed-pill" data-speed="15">15×</button>
+          <select id="speed" class="visually-hidden" aria-label="Playback speed">
             <option value="1">1 min/s</option>
-            <option value="2" selected>2 min/s</option>
-            <option value="5">5 min/s</option>
-            <option value="10">10 min/s</option>
-            <option value="20">20 min/s</option>
+            <option value="5" selected>5 min/s</option>
+            <option value="15">15 min/s</option>
           </select>
-        </label>
-        <div class="view-toggles">
-          <label class="toggle"><input id="compareToggle" type="checkbox" role="switch" checked /> Compare with nearest driver</label>
-          <label class="toggle"><input id="spoiledToggle" type="checkbox" role="switch" checked /> Keep spoiled orders on the map</label>
+        </div>
+        <div class="view-chips" role="group" aria-label="Map layers">
+          <label class="chip-toggle" title="Highlight fresh rescues AI saved while baseline spoiled (W)"><input id="diffWinsToggle" type="checkbox" checked /><span>Wins</span></label>
+          <label class="chip-toggle" title="Demand heatmap (H)"><input id="heatmapToggle" type="checkbox" /><span>Heat</span></label>
+          <label class="chip-toggle" title="Side-by-side comparison"><input id="compareToggle" type="checkbox" checked /><span>Split</span></label>
+          <label class="chip-toggle" title="Keep spoiled orders visible"><input id="spoiledToggle" type="checkbox" checked /><span>Spoiled</span></label>
         </div>
       </div>
     </div>
 
     <div id="arena" class="arena">
+      <div id="tourBanner" class="tour-banner" hidden role="region" aria-label="Guided tour">
+        <span id="tourStepPill" class="tour-step-pill">1 / 4</span>
+        <div class="tour-copy">
+          <strong id="tourTitle">Key Moment</strong>
+          <span id="tourDesc"></span>
+        </div>
+        <div class="tour-controls">
+          <button id="tourPrev" type="button" class="tour-nav-btn" aria-label="Previous">←</button>
+          <button id="tourNext" type="button" class="tour-nav-btn is-primary" aria-label="Next">Next →</button>
+          <button id="tourClose" type="button" class="xai-close" aria-label="Close tour">×</button>
+        </div>
+      </div>
+
+      <div id="challengeCard" class="challenge-card" hidden role="region" aria-label="Beat the AI Quiz"></div>
+
       <div id="runLoader" class="run-loader" data-state="working" hidden>
         <div class="run-loader-card">
           <div class="run-loader-working" role="status">
-            <p class="run-loader-title">Preparing the day</p>
+            <p class="run-loader-title">Preparing scenario</p>
             <ol class="run-steps">
               <li id="simulateStep" class="run-step" data-status="active">
                 <span class="run-step-mark" aria-hidden="true"></span>
                 <div class="run-step-body">
-                  <p class="run-step-name">Simulating the day</p>
+                  <p class="run-step-name">Simulating policies</p>
                   <p id="simulateDetail" class="run-step-detail"></p>
                 </div>
               </li>
@@ -174,61 +381,77 @@
                 <div class="run-step-body">
                   <p class="run-step-name">Loading road routes</p>
                   <div class="run-loader-track"><span id="routesBar" class="run-loader-bar"></span></div>
-                  <p id="routesDetail" class="run-step-detail">Waiting for the simulation</p>
+                  <p id="routesDetail" class="run-step-detail">Waiting…</p>
                 </div>
               </li>
             </ol>
-            <p class="run-loader-note">Road routes download once per scenario, then load from the cache.</p>
+            <p class="run-loader-note">Routes cache locally after first run.</p>
           </div>
           <div class="run-loader-failed" role="alert">
-            <p class="run-loader-title">Couldn't load road routes</p>
+            <p class="run-loader-title">Road routes unavailable</p>
             <p id="routesError" class="run-loader-error"></p>
             <div class="run-loader-actions">
-              <button id="routeRetryButton" type="button" class="primary">Try again</button>
-              <button id="routeStraightButton" type="button" class="quiet">Play with straight lines</button>
+              <button id="routeRetryButton" type="button" class="primary">Retry</button>
+              <button id="routeStraightButton" type="button" class="quiet">Use straight lines</button>
             </div>
           </div>
         </div>
       </div>
 
-      <section class="map-card" aria-labelledby="policyTitle">
+      <section class="map-card is-policy" aria-labelledby="policyTitle">
         <header class="map-head">
-          <h2 id="policyTitle" class="map-title"><span class="swatch-line policy" aria-hidden="true"></span><span id="policyTitleText">Pair-Scoring DQN</span></h2>
-          <ul class="live-stats" id="policyStats" aria-label="Right now, with this policy">
-            <li class="stat good"><strong data-stat="freshDelivered">0</strong><span class="stat-label">Fresh delivered</span></li>
-            <li class="stat bad"><strong data-stat="freshSpoiled">0</strong><span class="stat-label">Fresh spoiled</span></li>
-            <li class="stat"><strong data-stat="busyDrivers">0</strong><span class="stat-label">Drivers busy</span></li>
-            <li class="stat"><strong data-stat="waiting">0</strong><span class="stat-label">Waiting</span></li>
+          <div class="map-title-group">
+            <h2 id="policyTitle" class="map-title">
+              <span class="title-dot policy" aria-hidden="true"></span>
+              <span id="policyTitleText">Pair-Scoring DQN</span>
+            </h2>
+            <span id="liveAdvantageBadge" class="live-delta-badge" hidden></span>
+          </div>
+          <ul class="live-stats" id="policyStats" aria-label="Policy live stats">
+            <li class="stat good"><strong data-stat="freshDelivered">0</strong><span class="stat-label">Fresh</span></li>
+            <li class="stat bad"><strong data-stat="freshSpoiled">0</strong><span class="stat-label">Spoiled</span></li>
+            <li class="stat"><strong data-stat="busyDrivers">0</strong><span class="stat-label">Busy</span></li>
+            <li class="stat"><strong data-stat="waiting">0</strong><span class="stat-label">Queue</span></li>
           </ul>
+          <div class="map-progress-track" aria-hidden="true"><span id="policyProgressBar" class="map-progress-fill policy"></span></div>
         </header>
         <div class="canvas-wrap">
-          <canvas id="canvasPolicy" role="img" aria-label="Map of drivers and orders under the selected policy"></canvas>
+          <canvas id="canvasPolicy" role="img" aria-label="Selected policy map"></canvas>
+          <div id="mdpHud" class="mdp-hud" hidden title="Live dispatch state"></div>
+          <div id="driverHud" class="driver-hud" hidden></div>
+          <button id="liveTicker" type="button" class="live-ticker" hidden title="Click to inspect decision"></button>
           <div class="map-attrib"></div>
-          <div class="map-zoom" role="group" aria-label="Map zoom">
-            <button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in (+)">+</button>
-            <button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out (−)" disabled>−</button>
-            <button type="button" data-zoom="fit" class="map-zoom-fit" title="Show the whole area (0)" disabled>Fit</button>
+          <div class="map-zoom" role="group" aria-label="Zoom">
+            <button type="button" data-zoom="in" aria-label="Zoom in" title="+">+</button>
+            <button type="button" data-zoom="out" aria-label="Zoom out" title="−" disabled>−</button>
+            <button type="button" data-zoom="fit" class="map-zoom-fit" title="Fit (0)" disabled>Fit</button>
           </div>
         </div>
       </section>
 
-      <section class="map-card" id="baselineCard" aria-labelledby="baselineTitle">
+      <section class="map-card is-baseline" id="baselineCard" aria-labelledby="baselineTitle">
         <header class="map-head">
-          <h2 id="baselineTitle" class="map-title"><span class="swatch-line baseline" aria-hidden="true"></span>Nearest driver (baseline)</h2>
-          <ul class="live-stats" id="baselineStats" aria-label="Right now, with the nearest driver">
-            <li class="stat good"><strong data-stat="freshDelivered">0</strong><span class="stat-label">Fresh delivered</span></li>
-            <li class="stat bad"><strong data-stat="freshSpoiled">0</strong><span class="stat-label">Fresh spoiled</span></li>
-            <li class="stat"><strong data-stat="busyDrivers">0</strong><span class="stat-label">Drivers busy</span></li>
-            <li class="stat"><strong data-stat="waiting">0</strong><span class="stat-label">Waiting</span></li>
+          <div class="map-title-group">
+            <h2 id="baselineTitle" class="map-title">
+              <span class="title-dot baseline" aria-hidden="true"></span>
+              <span id="baselineTitleText">Nearest driver</span>
+            </h2>
+          </div>
+          <ul class="live-stats" id="baselineStats" aria-label="Comparison live stats">
+            <li class="stat good"><strong data-stat="freshDelivered">0</strong><span class="stat-label">Fresh</span></li>
+            <li class="stat bad"><strong data-stat="freshSpoiled">0</strong><span class="stat-label">Spoiled</span></li>
+            <li class="stat"><strong data-stat="busyDrivers">0</strong><span class="stat-label">Busy</span></li>
+            <li class="stat"><strong data-stat="waiting">0</strong><span class="stat-label">Queue</span></li>
           </ul>
+          <div class="map-progress-track" aria-hidden="true"><span id="baselineProgressBar" class="map-progress-fill baseline"></span></div>
         </header>
         <div class="canvas-wrap">
-          <canvas id="canvasBaseline" role="img" aria-label="Map of drivers and orders when the nearest driver is always sent"></canvas>
+          <canvas id="canvasBaseline" role="img" aria-label="Comparison policy map"></canvas>
           <div class="map-attrib"></div>
-          <div class="map-zoom" role="group" aria-label="Map zoom">
-            <button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in (+)">+</button>
-            <button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out (−)" disabled>−</button>
-            <button type="button" data-zoom="fit" class="map-zoom-fit" title="Show the whole area (0)" disabled>Fit</button>
+          <div class="map-zoom" role="group" aria-label="Zoom">
+            <button type="button" data-zoom="in" aria-label="Zoom in" title="+">+</button>
+            <button type="button" data-zoom="out" aria-label="Zoom out" title="−" disabled>−</button>
+            <button type="button" data-zoom="fit" class="map-zoom-fit" title="Fit (0)" disabled>Fit</button>
           </div>
         </div>
       </section>
@@ -237,23 +460,168 @@
     <footer class="map-key">
       <div class="key-group">
         <span class="key-title">Drivers</span>
-        <span class="key-item"><img src="icons/driver-idle.svg" width="22" height="22" alt="" />Idle</span>
-        <span class="key-item"><img src="icons/driver-to-pickup.svg" width="27" height="22" alt="" />Driving to pickup</span>
-        <span class="key-item"><img src="icons/driver-delivering.svg" width="27" height="22" alt="" />Delivering</span>
+        <span class="key-item"><img src="icons/driver-idle.svg" width="18" height="18" alt="" />Idle</span>
+        <span class="key-item"><img src="icons/driver-to-pickup.svg" width="22" height="18" alt="" />Pickup</span>
+        <span class="key-item"><img src="icons/driver-delivering.svg" width="22" height="18" alt="" />Delivering</span>
       </div>
+      <div class="key-sep" aria-hidden="true"></div>
       <div class="key-group">
         <span class="key-title">Orders</span>
-        <span class="key-item"><img src="icons/order-fresh-countdown.svg" width="26" height="26" alt="" />Fresh, ring shows time left</span>
-        <span class="key-item"><img src="icons/order-shelf-stable.svg" width="20" height="20" alt="" />Shelf-stable</span>
-        <span class="key-item"><img src="icons/order-held.svg" width="24" height="24" alt="" />Held back</span>
-        <span class="key-item"><img src="icons/order-delivered.svg" width="20" height="20" alt="" />Delivered</span>
-        <span class="key-item"><img src="icons/order-spoiled.svg" width="20" height="20" alt="" />Spoiled</span>
+        <span class="key-item"><img src="icons/order-fresh-countdown.svg" width="20" height="20" alt="" />Fresh</span>
+        <span class="key-item"><img src="icons/order-shelf-stable.svg" width="16" height="16" alt="" />Non-fresh</span>
+        <span class="key-item"><img src="icons/order-held.svg" width="19" height="19" alt="" />Held</span>
+        <span class="key-item"><img src="icons/order-delivered.svg" width="16" height="16" alt="" />Saved</span>
+        <span class="key-item"><img src="icons/order-spoiled.svg" width="16" height="16" alt="" />Spoiled</span>
       </div>
-      <p class="shortcuts"><span id="routeStatus" class="route-status" aria-live="polite"></span> Space plays or pauses. Arrow keys move 5 minutes, or 30 with Shift. Scroll to zoom, drag to pan.</p>
+      <p class="shortcuts"><span id="routeStatus" class="route-status" aria-live="polite"></span> Space · T Tour · C Quiz · L Lab · F Focus</p>
     </footer>
   </main>
 
   <div class="tooltip" id="tooltip" hidden></div>
+
+  <!-- AI LAB MODAL -->
+  <div id="labModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="labTitle">
+    <div class="modal-card lab-modal-card">
+      <div class="lab-header">
+        <div>
+          <h2 id="labTitle">FoodRescue AI Lab</h2>
+          <p class="modal-sub">Compare all models, train a new agent in 4 seconds, or inspect 30-seed benchmarks.</p>
+        </div>
+        <div class="lab-header-right">
+          <nav class="lab-tabs" role="tablist" aria-label="Lab sections">
+            <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-lab-tab="arena">All Policies</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-lab-tab="train">Train Live</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-lab-tab="research">30-Seed Results</button>
+          </nav>
+          <button id="labClose" type="button" class="xai-close" aria-label="Close">×</button>
+        </div>
+      </div>
+
+      <div class="lab-body">
+        <!-- TAB 1: ALL POLICIES -->
+        <section class="lab-pane" data-lab-pane="arena">
+          <div class="arena-toolbar">
+            <span id="arenaScenarioPill" class="arena-scenario-pill">Current setup</span>
+            <div class="arena-toolbar-actions">
+              <label class="toggle"><input id="arenaCpsatCheck" type="checkbox" role="switch" checked /> CP-SAT</label>
+              <button id="arenaRunBtn" type="button" class="primary">Run All</button>
+            </div>
+          </div>
+          <div id="arenaBody" class="arena-body"></div>
+        </section>
+
+        <!-- TAB 2: TRAIN LIVE -->
+        <section class="lab-pane" data-lab-pane="train" hidden>
+          <div class="train-presets-row">
+            <span class="micro-tag">Presets</span>
+            <div id="trainPresets" class="train-presets">
+              <button type="button" class="filter-chip" data-train-preset="fast_dqn">DQN · 60 ep (pen −15)</button>
+              <button type="button" class="filter-chip" data-train-preset="zero_pen_dqn">DQN · No penalty (pen 0)</button>
+              <button type="button" class="filter-chip" data-train-preset="fast_qlearn">Q-Learning · 250 ep (0.5s)</button>
+            </div>
+          </div>
+
+          <form id="liveTrainForm" class="train-form-simple">
+            <div class="train-main-row">
+              <div class="field">
+                <label for="tr_algo">Model</label>
+                <div class="select-wrap">
+                  <select id="tr_algo" name="algo">
+                    <option value="dqn" selected>Pair-Scoring DQN</option>
+                    <option value="q_learning">Tabular Q-Learning</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="tr_episodes">Episodes</label>
+                <input id="tr_episodes" name="episodes" type="number" value="60" min="15" max="400" step="5" />
+              </div>
+              <div class="field">
+                <label for="tr_penalty">Fresh Penalty</label>
+                <input id="tr_penalty" name="fresh_penalty" type="number" value="-15" min="-30" max="0" step="1" />
+              </div>
+              <div class="field">
+                <label for="tr_orders">Orders</label>
+                <input id="tr_orders" name="orders" type="number" value="60" min="15" max="150" step="5" />
+              </div>
+              <div class="train-cta-group">
+                <button id="trainStartBtn" type="submit" class="primary">▶ Train Live</button>
+                <button id="trainStopBtn" type="button" class="quiet" hidden>Stop</button>
+                <button id="trainDeployBtn" type="button" class="deploy-btn" hidden>Show on Map →</button>
+              </div>
+            </div>
+
+            <details class="train-more">
+              <summary>More options (drivers, declines, regime, seed)</summary>
+              <div class="train-more-grid">
+                <div class="field">
+                  <label for="tr_drivers">Drivers</label>
+                  <input id="tr_drivers" name="drivers" type="number" value="12" min="4" max="30" step="1" />
+                </div>
+                <div class="field">
+                  <label for="tr_reject">Decline rate</label>
+                  <input id="tr_reject" name="reject_prob" type="number" value="0.1" min="0" max="0.5" step="0.05" />
+                </div>
+                <div class="field">
+                  <label for="tr_regime">Demand</label>
+                  <div class="select-wrap">
+                    <select id="tr_regime" name="regime">
+                      <option value="mixed" selected>Mixed</option>
+                      <option value="busy">Busy</option>
+                      <option value="quiet">Quiet</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="tr_seed">Seed</label>
+                  <input id="tr_seed" name="seed" type="number" value="1002" step="1" />
+                </div>
+              </div>
+            </details>
+          </form>
+
+          <div class="train-progress-track"><span id="trainProgressBar" class="train-progress-fill"></span></div>
+          <div id="trainLiveStats" class="train-live-stats"></div>
+          <div id="trainResultBanner" class="train-result-banner" hidden></div>
+          <div id="trainLiveCharts" class="train-live-charts">
+            <div class="train-empty-state">
+              Press <strong>▶ Train Live</strong> to train a fresh agent from scratch (~4 sec) and watch it beat Nearest Driver in real time.
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: 30-SEED RESULTS -->
+        <section class="lab-pane" data-lab-pane="research" hidden>
+          <div id="researchBody" class="research-body"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHORTCUTS MODAL -->
+  <div id="helpModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="helpTitle">Shortcuts</h2>
+          <p class="modal-sub">Quick keys for live presentation</p>
+        </div>
+        <button id="helpClose" type="button" class="xai-close" aria-label="Close">×</button>
+      </div>
+      <div class="shortcut-grid">
+        <div class="shortcut-row"><kbd>Space</kbd><span>Play / pause</span></div>
+        <div class="shortcut-row"><kbd>←</kbd> <kbd>→</kbd><span>Step 5m (<kbd>Shift</kbd> 30m)</span></div>
+        <div class="shortcut-row"><kbd>T</kbd><span>Guided highlights tour</span></div>
+        <div class="shortcut-row"><kbd>C</kbd><span>Beat-the-AI quiz</span></div>
+        <div class="shortcut-row"><kbd>L</kbd><span>Open AI Lab (All Policies · Train Live · 30-Seed)</span></div>
+        <div class="shortcut-row"><kbd>F</kbd><span>Focus mode (hide sidebar)</span></div>
+        <div class="shortcut-row"><kbd>H</kbd> <kbd>W</kbd><span>Heatmap / AI Wins</span></div>
+        <div class="shortcut-row"><kbd>D</kbd><span>Dark / Light theme</span></div>
+        <div class="shortcut-row"><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd><span>Zoom / Reset view</span></div>
+      </div>
+      <p class="modal-tip">Click any <strong>order</strong> to see Q-values and test <strong>What-If</strong> changes live. Click any <strong>driver</strong> to view their trips.</p>
+    </div>
+  </div>
 
   <script type="module" src="js/main.js"></script>
 </body>

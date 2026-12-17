@@ -1,4 +1,4 @@
-import { ZOOM_STEP, isCameraFitted, panBy, resetCamera, zoomAt } from "./map-camera.js";
+import { ZOOM_STEP, isCameraFitted, panBy, smoothResetCamera, zoomAt } from "./map-camera.js";
 
 const DRAG_THRESHOLD_PX = 4;
 const WHEEL_ZOOM_SPEED = 0.002;
@@ -43,7 +43,7 @@ export function syncZoomControls() {
 
 function applyZoomAction({ canvas, action }) {
   if (action === MapZoomAction.Fit) {
-    resetCamera();
+    smoothResetCamera();
     return;
   }
   const size = measureCanvas(canvas);
