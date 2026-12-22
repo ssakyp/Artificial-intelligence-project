@@ -106,4 +106,4 @@
 > 2. **Beat-the-AI Quiz (`C`)** — Professor, before we reveal the Q-values, would you dispatch or hold a rush-hour box?
 > 3. **Counterfactual What-If XAI** — click an order and flip `Non-fresh → Fresh` live on PyTorch to watch DQN instantly reverse its decision on the map.
 > 4. **AI Lab (`L`)** — benchmark all 7 models + CP-SAT on any parameters you choose in 2 seconds, or **Train Live** a brand-new DQN from scratch in 4 seconds and deploy it straight onto the Pittsburgh map!
-> 5. **Realistic Conditions** — in Setup, pick *Realistic Day* or *Snowstorm*, or switch any of the 11 conditions on or off. In the Simple view, click a driver to see how many minutes traffic, snow or parking add to the trip. Professor, which one should we change?"
+> 5. **Realistic Conditions** — in Setup, pick *Realistic Day* or *Snowstorm*, choose the weather, or switch any other condition on or off. In the Simple view, click a driver to see how many minutes traffic, snow or parking add to the trip. Professor, which one should we change?"
