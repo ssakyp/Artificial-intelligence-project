@@ -95,7 +95,7 @@
             </div>
           </div>
 
-          <div class="panel-card detail-only">
+          <div class="panel-card">
             <div class="card-head">
               <h2>Compare</h2>
             </div>
@@ -111,8 +111,8 @@
                     <option value="dqn_no_fresh">DQN (No Fresh Feat)</option>
                     <option value="dqn_no_spoil">DQN (No Spoil Pen)</option>
                     <option value="nearest">Nearest driver</option>
-                    <option value="fcfs">FCFS</option>
-                    <option value="random">Random</option>
+                    <option value="fcfs">First come, first served</option>
+                    <option value="random">Random driver</option>
                     <option value="live_trained" hidden>★ Live-Trained RL</option>
                   </select>
                 </div>
@@ -127,15 +127,15 @@
                     <option value="dqn_no_fresh">DQN (No Fresh Feat)</option>
                     <option value="dqn_original">DQN (trained on ideal)</option>
                     <option value="q_learning">Tabular Q-learning</option>
-                    <option value="fcfs">FCFS</option>
-                    <option value="random">Random</option>
+                    <option value="fcfs">First come, first served</option>
+                    <option value="random">Random driver</option>
                     <option value="live_trained" hidden>★ Live-Trained RL</option>
                   </select>
                 </div>
               </div>
             </div>
 
-            <div class="field-row">
+            <div class="field-row detail-only">
               <div class="field">
                 <label for="orders">Orders</label>
                 <input id="orders" name="orders" type="number" value="100" min="10" max="500" step="1" required />
@@ -156,7 +156,7 @@
               </div>
             </div>
 
-            <label class="toggle-row oracle-toggle">
+            <label class="toggle-row oracle-toggle detail-only">
               <span class="toggle-copy">
                 <strong>CP-SAT Reference</strong>
                 <small>Offline plan, ideal conditions (≤100 orders)</small>
