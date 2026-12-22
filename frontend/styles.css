@@ -2973,7 +2973,7 @@ body.is-focus #sidebarToggle {
 }
 
 .condition-options { margin-top: 10px; }
-.condition-options[hidden], .condition-options [data-changing-weather][hidden] { display: none; }
+.condition-options[hidden] { display: none; }
 .condition-chips { display: flex; flex-wrap: wrap; gap: 9px 5px; margin-top: 14px; }
 .weather-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
 .weather-block {

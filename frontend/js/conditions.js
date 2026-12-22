@@ -2,13 +2,12 @@ import { appState } from "./state.js";
 import { formatTime } from "./format.js";
 
 const BREAKDOWN_REPAIR_MINUTES = 60;
-const CHANGING_WEATHER = "auto";
 
 export const ScenarioMode = Object.freeze({ Ideal: "ideal", Realistic: "realistic" });
 export const TripOutcome = Object.freeze({ Delivered: "delivered", Late: "late", Breakdown: "breakdown" });
 
 export const CONDITION_FIELDS = Object.freeze([
-  "cond_weather", "cond_heat", "cond_traffic", "cond_construction", "cond_experience", "cond_vehicle",
+  "cond_traffic", "cond_construction", "cond_experience", "cond_vehicle",
   "cond_breakdown", "cond_police", "cond_pickup_delay", "cond_fuel", "cond_parking",
 ]);
 
@@ -16,7 +15,7 @@ export const CONDITION_SETTING_NAMES = Object.freeze(["mode", "weather", ...COND
 
 export const DEFAULT_CONDITION_SETTINGS = Object.freeze({
   mode: ScenarioMode.Ideal,
-  weather: CHANGING_WEATHER,
+  weather: "auto",
   ...Object.fromEntries(CONDITION_FIELDS.map((name) => [name, "1"])),
 });
 
@@ -45,7 +44,6 @@ const INCIDENT_DESCRIPTIONS = Object.freeze({
 
 const conditionsPanelElement = document.getElementById("conditionsPanel");
 const conditionOptionsElement = document.getElementById("conditionOptions");
-const changingWeatherElements = conditionOptionsElement.querySelectorAll("[data-changing-weather]");
 
 export function pickConditionSettings(scenario) {
   return Object.fromEntries(CONDITION_SETTING_NAMES.map((name) => [name, scenario[name]]));
@@ -103,14 +101,6 @@ export function describeDriverProfile(driver) {
 
 export function syncConditionOptions(form) {
   conditionOptionsElement.hidden = form.elements.mode.value !== ScenarioMode.Realistic;
-  const isWeatherFixed = form.elements.weather.value !== CHANGING_WEATHER;
-  changingWeatherElements.forEach((element) => { element.hidden = isWeatherFixed; });
-  if (isWeatherFixed) allowAllWeather(form);
-}
-
-function allowAllWeather(form) {
-  form.elements.cond_weather.checked = true;
-  form.elements.cond_heat.checked = true;
 }
 
 export function renderConditionsPanel({ policyName, baselineName, selected, baseline }) {

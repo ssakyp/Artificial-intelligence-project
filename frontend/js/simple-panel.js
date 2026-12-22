@@ -6,12 +6,14 @@ import { Icon, drawIcon } from "./icons.js";
 import { drawBreakdownBadge, drawDriverLabel, drawDropoffPin, snapToPixel } from "./markers.js";
 import {
   DriverState, OrderStatus, buildHitboxes, clearPanel, countPanelStats, drawConditionAreas, drawDriverBadge,
-  drawDriverRoute, drawFocusedDropoff, drawHighlight, drawOrder, drawOrderEventEffect, isDriverMoving, snapshotDriver,
-  snapshotOrder,
+  drawDriverRoute, drawFocusedDropoff, drawHighlight, drawOrder, drawOrderEventEffect, isDriverMoving, pickDriverColor,
+  projectRemainingRoute, snapshotDriver, snapshotOrder,
 } from "./render-panel.js";
 
 const FLOW_PERIOD_MS = 1900;
 const PULSE_PERIOD_MS = 1400;
+const THIN_ROUTE_WIDTH = 2;
+const THIN_ROUTE_OPACITY = 0.7;
 
 export function drawSimplePanel(canvas, { ctx, data, sideKey }) {
   const size = { w: canvas.clientWidth, h: canvas.clientHeight };
@@ -30,6 +32,7 @@ export function drawSimplePanel(canvas, { ctx, data, sideKey }) {
 
   drawMapBackground(ctx, view);
   drawConditionAreas(ctx, { view, conditions: data.conditions });
+  driverSnapshots.filter(isDriverMoving).forEach((snapshot) => drawThinRoute(ctx, { view, snapshot, palette }));
   drawFocus(ctx, { view, palette, orderSnapshots, driverSnapshots });
   shownOrders.forEach((snapshot) => drawOrderEventEffect(ctx, { view, snapshot, palette }));
   shownOrders.forEach((snapshot) => drawSimpleOrder(ctx, { view, snapshot, palette }));
@@ -47,6 +50,18 @@ export function drawSimplePanel(canvas, { ctx, data, sideKey }) {
 
 function isHighlighted(entity) {
   return isSameEntity(entity, getHighlightedEntity());
+}
+
+function drawThinRoute(ctx, { view, snapshot, palette }) {
+  ctx.save();
+  ctx.globalAlpha = THIN_ROUTE_OPACITY;
+  ctx.strokeStyle = pickDriverColor(snapshot.state, palette);
+  ctx.lineWidth = THIN_ROUTE_WIDTH;
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  projectRemainingRoute(view, snapshot).forEach(([x, y]) => ctx.lineTo(x, y));
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawFocus(ctx, { view, palette, orderSnapshots, driverSnapshots }) {

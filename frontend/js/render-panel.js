@@ -504,7 +504,7 @@ function isDriverUnavailable(snapshot) {
   return isDriverMoving(snapshot) || snapshot.state === DriverState.BrokenDown;
 }
 
-function pickDriverColor(state, palette) {
+export function pickDriverColor(state, palette) {
   if (state === DriverState.ToPickup) return palette.ToPickup;
   if (state === DriverState.Delivering) return palette.Delivering;
   return palette.IdleDriver;
@@ -515,7 +515,7 @@ function pickDriverGlow(state, palette) {
   return palette.DeliveringGlow;
 }
 
-function projectRemainingRoute(view, snapshot) {
+export function projectRemainingRoute(view, snapshot) {
   return listRemainingPoints(snapshot.path, snapshot.position).map((point) => projectToScreen(view, point));
 }
 
