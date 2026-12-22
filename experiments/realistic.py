@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
@@ -23,11 +24,8 @@ REALISTIC = "realistic"
 NEAREST = "Nearest Driver"
 ORIGINAL_DQN = "Original DQN"
 RETRAINED_DQN = "Retrained DQN"
-HIDDEN_INPUTS_DQN = "Retrained DQN, conditions hidden"
-CHECKPOINT_NAMES = {
-    RETRAINED_DQN: "dqn_realistic.pt",
-    HIDDEN_INPUTS_DQN: "dqn_realistic_hidden_inputs.pt",
-}
+CONDITIONS_SEEN = "Conditions seen"
+CONDITIONS_HIDDEN = "Conditions hidden"
 POLICY_LABELS = (NEAREST, ORIGINAL_DQN, RETRAINED_DQN)
 FLEET_SIZES = {100: 20, 500: 50}
 TRAINING_ORDERS = 100
@@ -36,6 +34,8 @@ LEARNING_RATE = 5e-4
 DISCOUNT = 0.99
 TRAINING_DAYS = 500
 VALIDATION_SEEDS = list(range(900, 930))
+TRAINING_SEEDS = (42, 342, 642)
+CONFIDENCE_Z = 1.96
 REPORTED_METRICS = (
     "fresh_on_time_pct",
     "food_wasted_units",
@@ -52,6 +52,33 @@ REPORTED_METRICS = (
     "alt_driver_pct",
     "wait_pct",
 )
+
+
+@dataclass(frozen=True)
+class TrainingRun:
+    seed: int
+    sees_conditions: bool
+
+    @property
+    def group(self) -> str:
+        return CONDITIONS_SEEN if self.sees_conditions else CONDITIONS_HIDDEN
+
+    @property
+    def label(self) -> str:
+        return f"{self.group}, seed {self.seed}"
+
+    @property
+    def checkpoint_name(self) -> str:
+        return f"realistic_runs/{'seen' if self.sees_conditions else 'hidden'}_{self.seed}.pt"
+
+
+TRAINING_RUNS = tuple(
+    TrainingRun(seed, sees_conditions) for sees_conditions in (True, False) for seed in TRAINING_SEEDS
+)
+CHECKPOINT_NAMES = {
+    RETRAINED_DQN: "dqn_realistic.pt",
+    **{run.label: run.checkpoint_name for run in TRAINING_RUNS},
+}
 
 
 @dataclass(frozen=True)
@@ -109,6 +136,18 @@ def run_jobs(jobs: Sequence[Job], workers: int) -> pd.DataFrame:
         return pd.DataFrame(pool.map(run_job, jobs, chunksize=4))
 
 
+def describe_gain(results: pd.DataFrame, policy: str, reference: str) -> str:
+    fresh = results.pivot(index="seed", columns="policy", values="fresh_on_time_pct")
+    gain = fresh[policy] - fresh[reference]
+    margin = CONFIDENCE_Z * gain.std(ddof=1) / len(gain) ** 0.5
+    return f"{gain.mean():+.1f} ± {margin:.1f}"
+
+
+def average_run_group(summary: pd.DataFrame, group: str) -> float:
+    is_in_group = summary["policy"].str.startswith(group)
+    return float(summary.loc[is_in_group, "fresh_on_time_pct_mean"].mean())
+
+
 def evaluate(workers: int) -> None:
     comparison = run_jobs(
         [
@@ -142,33 +181,55 @@ def measure_effects(workers: int) -> None:
     )
 
 
-def measure_hidden_inputs(workers: int) -> None:
+def measure_training_runs(workers: int) -> None:
     results = run_jobs(
         [
             Job(policy, TRAINING_ORDERS, seed, REALISTIC)
-            for policy in (ORIGINAL_DQN, HIDDEN_INPUTS_DQN, RETRAINED_DQN)
+            for policy in (ORIGINAL_DQN, *(run.label for run in TRAINING_RUNS))
             for seed in EVAL_SEEDS
         ],
         workers,
     )
-    results.to_csv(RESULTS_DIR / "eval_hidden_inputs.csv", index=False)
-    summarize(results, ("policy",)).to_csv(RESULTS_DIR / "summary_hidden_inputs.csv", index=False)
+    results.to_csv(RESULTS_DIR / "eval_training_runs.csv", index=False)
+    summarize(results, ("policy",)).to_csv(RESULTS_DIR / "summary_training_runs.csv", index=False)
 
 
-def train(policy: str) -> None:
+def train_run(run: TrainingRun) -> None:
     torch.set_num_threads(1)
     train_dqn(
         episodes=TRAINING_EPISODES,
         n_orders=TRAINING_ORDERS,
         n_drivers=FLEET_SIZES[TRAINING_ORDERS],
-        save_path=checkpoint_path(TRAINING_ORDERS, policy),
+        seed=run.seed,
+        save_path=checkpoint_path(TRAINING_ORDERS, run.label),
         conditions=ConditionSettings(),
         learning_rate=LEARNING_RATE,
         gamma=DISCOUNT,
         training_days=TRAINING_DAYS,
         validation_seeds=VALIDATION_SEEDS,
-        include_condition_features=policy == RETRAINED_DQN,
+        include_condition_features=run.sees_conditions,
     )
+
+
+def keep_best_validated_run(workers: int) -> None:
+    labels = [run.label for run in TRAINING_RUNS if run.sees_conditions]
+    results = run_jobs(
+        [Job(label, TRAINING_ORDERS, seed, REALISTIC) for label in labels for seed in VALIDATION_SEEDS],
+        workers,
+    )
+    rewards = results.groupby("policy")["episode_reward"].mean()
+    print(rewards.round(2).to_string())
+    shutil.copyfile(
+        checkpoint_path(TRAINING_ORDERS, str(rewards.idxmax())),
+        checkpoint_path(TRAINING_ORDERS, RETRAINED_DQN),
+    )
+
+
+def train(workers: int) -> None:
+    (CHECKPOINT_DIR / "realistic_runs").mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        list(pool.map(train_run, TRAINING_RUNS))
+    keep_best_validated_run(workers)
 
 
 def main() -> None:
@@ -177,13 +238,12 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     args = parser.parse_args()
     if args.command == "train":
-        train(RETRAINED_DQN)
-        train(HIDDEN_INPUTS_DQN)
+        train(args.workers)
     elif args.command == "evaluate":
         evaluate(args.workers)
     else:
         measure_effects(args.workers)
-        measure_hidden_inputs(args.workers)
+        measure_training_runs(args.workers)
 
 
 if __name__ == "__main__":

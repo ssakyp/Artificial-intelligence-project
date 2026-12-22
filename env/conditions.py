@@ -18,7 +18,7 @@ WEATHER_BLOCK_MIN = 150
 WEATHER_BLOCK_COUNT = 4
 
 RUSH_WINDOWS: tuple[tuple[int, int], ...] = ((645, 735), (840, 930))
-TRAFFIC_SLOWDOWN = 0.25
+TRAFFIC_SLOWDOWN = 0.5
 HEAT_SLACK_FACTOR = 0.75
 
 ZONE_COUNT = 3
@@ -162,11 +162,46 @@ class DriverProfile:
 
 
 @dataclass(frozen=True)
+class TripDelays:
+    weather_min: int = 0
+    traffic_min: int = 0
+    construction_min: int = 0
+    parking_min: int = 0
+
+    def plus(self, other: TripDelays) -> TripDelays:
+        return TripDelays(
+            weather_min=self.weather_min + other.weather_min,
+            traffic_min=self.traffic_min + other.traffic_min,
+            construction_min=self.construction_min + other.construction_min,
+            parking_min=self.parking_min + other.parking_min,
+        )
+
+
+@dataclass(frozen=True)
+class Leg:
+    start: Location
+    end: Location
+    km: float
+
+
+@dataclass(frozen=True)
+class LegPlan:
+    drive_min: int
+    zone_crossings: int
+    delays: TripDelays
+
+    @property
+    def stopped_min(self) -> int:
+        return self.delays.construction_min + self.delays.parking_min
+
+
+@dataclass(frozen=True)
 class TripPlan:
     pickup_min: int
     delivery_min: int
     breakdown_risk: float
     refuel_min: int
+    delays: TripDelays = TripDelays()
 
     @property
     def total_min(self) -> int:
@@ -191,16 +226,36 @@ def interpolate(start: Location, end: Location, fraction: float) -> Location:
     )
 
 
+def _to_local_km(point: Location, center: Location) -> Location:
+    km_per_lon_degree = KM_PER_DEGREE * math.cos(math.radians(center[0]))
+    return (point[1] - center[1]) * km_per_lon_degree, (point[0] - center[0]) * KM_PER_DEGREE
+
+
 def crosses_circle(start: Location, end: Location, zone: ConstructionZone) -> bool:
-    km_per_lon_degree = KM_PER_DEGREE * math.cos(math.radians(zone.lat))
-    start_x, start_y = (start[1] - zone.lon) * km_per_lon_degree, (start[0] - zone.lat) * KM_PER_DEGREE
-    end_x, end_y = (end[1] - zone.lon) * km_per_lon_degree, (end[0] - zone.lat) * KM_PER_DEGREE
+    start_x, start_y = _to_local_km(start, (zone.lat, zone.lon))
+    end_x, end_y = _to_local_km(end, (zone.lat, zone.lon))
     delta_x, delta_y = end_x - start_x, end_y - start_y
     length_squared = delta_x**2 + delta_y**2
     if length_squared == 0.0:
         return math.hypot(start_x, start_y) <= zone.radius_km
     closest = min(1.0, max(0.0, -(start_x * delta_x + start_y * delta_y) / length_squared))
     return math.hypot(start_x + closest * delta_x, start_y + closest * delta_y) <= zone.radius_km
+
+
+def measure_downtown_share(start: Location, end: Location) -> float:
+    start_x, start_y = _to_local_km(start, DOWNTOWN)
+    end_x, end_y = _to_local_km(end, DOWNTOWN)
+    delta_x, delta_y = end_x - start_x, end_y - start_y
+    length_squared = delta_x**2 + delta_y**2
+    distance_excess = start_x**2 + start_y**2 - DOWNTOWN_RADIUS_KM**2
+    if length_squared == 0.0:
+        return 1.0 if distance_excess <= 0.0 else 0.0
+    midpoint = -(start_x * delta_x + start_y * delta_y) / length_squared
+    half_width_squared = midpoint**2 - distance_excess / length_squared
+    if half_width_squared <= 0.0:
+        return 0.0
+    half_width = math.sqrt(half_width_squared)
+    return max(0.0, min(1.0, midpoint + half_width) - max(0.0, midpoint - half_width))
 
 
 def _draw_weather(rng: np.random.Generator) -> tuple[WeatherBlock, ...]:
@@ -307,7 +362,7 @@ class DayConditions:
         if not self.settings.parking:
             return 0
         closeness = max(0.0, 1.0 - haversine_km(*location, *DOWNTOWN) / DOWNTOWN_RADIUS_KM)
-        rush_min = PARKING_RUSH_MIN if is_rush_hour(minute) else 0.0
+        rush_min = PARKING_RUSH_MIN if closeness > 0.0 and is_rush_hour(minute) else 0.0
         return round(PARKING_BASE_MIN + PARKING_DOWNTOWN_MIN * closeness + rush_min)
 
     def _active_crossings(self, start: Location, end: Location, minute: int) -> int:
@@ -334,29 +389,36 @@ class DayConditions:
     ) -> TripPlan:
         pickup: Location = (order.p_lat, order.p_lon)
         dropoff: Location = (order.d_lat, order.d_lon)
-        pickup_km = haversine_km(*start, *pickup)
-        slowdown = (
-            1.0
-            + self.weather_slowdown(minute) * self.experience_factor(driver_id)
-            + self.traffic_slowdown(minute)
-        )
-        pickup_crossings = self._active_crossings(start, pickup, minute)
-        dropoff_crossings = self._active_crossings(pickup, dropoff, minute)
-        refuel_min = REFUEL_MIN if self.needs_refuel(fuel_km, pickup_km + order.trip_km) else 0
+        pickup_leg = Leg(start, pickup, haversine_km(*start, *pickup))
+        to_pickup = self._plan_leg(driver_id, pickup_leg, minute)
+        to_dropoff = self._plan_leg(driver_id, Leg(pickup, dropoff, order.trip_km), minute)
+        refuel_min = REFUEL_MIN if self.needs_refuel(fuel_km, pickup_leg.km + order.trip_km) else 0
         return TripPlan(
-            pickup_min=max(1, math.ceil(pickup_km / self.speed_km_per_min * slowdown))
-            + pickup_crossings * ZONE_DELAY_MIN
-            + self._parking_min(pickup, minute)
-            + refuel_min,
-            delivery_min=max(
-                1, math.ceil(order.trip_km / self.speed_km_per_min * slowdown) + SERVICE_MIN
-            )
-            + dropoff_crossings * ZONE_DELAY_MIN
-            + self._parking_min(dropoff, minute),
+            pickup_min=max(1, to_pickup.drive_min) + to_pickup.stopped_min + refuel_min,
+            delivery_min=to_dropoff.drive_min + to_dropoff.stopped_min + SERVICE_MIN,
             breakdown_risk=self._breakdown_risk(
-                driver_id, minute, pickup_crossings + dropoff_crossings
+                driver_id, minute, to_pickup.zone_crossings + to_dropoff.zone_crossings
             ),
             refuel_min=refuel_min,
+            delays=to_pickup.delays.plus(to_dropoff.delays),
+        )
+
+    def _plan_leg(self, driver_id: int, leg: Leg, minute: int) -> LegPlan:
+        weather_slowdown = self.weather_slowdown(minute) * self.experience_factor(driver_id)
+        traffic_slowdown = self.traffic_slowdown(minute) * measure_downtown_share(leg.start, leg.end)
+        clear_min = leg.km / self.speed_km_per_min
+        weather_drive_min = math.ceil(clear_min * (1.0 + weather_slowdown))
+        drive_min = math.ceil(clear_min * (1.0 + weather_slowdown + traffic_slowdown))
+        zone_crossings = self._active_crossings(leg.start, leg.end, minute)
+        return LegPlan(
+            drive_min=drive_min,
+            zone_crossings=zone_crossings,
+            delays=TripDelays(
+                weather_min=weather_drive_min - math.ceil(clear_min),
+                traffic_min=drive_min - weather_drive_min,
+                construction_min=zone_crossings * ZONE_DELAY_MIN,
+                parking_min=self._parking_min(leg.end, minute),
+            ),
         )
 
     def draw_incidents(

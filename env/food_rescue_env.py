@@ -20,6 +20,7 @@ from env.conditions import (
     ConditionSettings,
     DayConditions,
     Incidents,
+    TripDelays,
     TripOutcome,
     TripPlan,
     interpolate,
@@ -73,6 +74,7 @@ class TripLog:
     end: Tuple[float, float]
     incidents: Incidents
     refuel_min: int
+    delays: TripDelays
 
 
 @dataclass(frozen=True)
@@ -523,6 +525,7 @@ class FoodRescueEnv(gym.Env):
                 end=(order.d_lat, order.d_lon),
                 incidents=incidents,
                 refuel_min=plan.refuel_min,
+                delays=plan.delays,
             )
         )
         self._move_driver(ds, (order.d_lat, order.d_lon), total_km)
@@ -566,6 +569,7 @@ class FoodRescueEnv(gym.Env):
                 end=stop,
                 incidents=replace(incidents, police_min=0, pickup_delay_min=0),
                 refuel_min=plan.refuel_min,
+                delays=plan.delays,
             )
         )
         self._move_driver(ds, stop, driven_km)
