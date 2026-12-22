@@ -1,20 +1,27 @@
+import math
+
 import pytest
 
 from baselines.heuristics import get_baseline_policy
 from env.conditions import (
+    DOWNTOWN,
+    DOWNTOWN_RADIUS_KM,
+    SERVICE_MIN,
     ConditionSettings,
     ConstructionZone,
     TripOutcome,
     Weather,
     crosses_circle,
+    measure_downtown_share,
 )
+from env.data_loader import haversine_km
 from env.food_rescue_env import FoodRescueEnv
 
 FINAL_STATUSES = {"delivered", "spoiled", "expired"}
 
 
-def run_day(conditions, policy_name="nearest", seed=1000):
-    env = FoodRescueEnv(n_orders=60, n_drivers=12, seed=seed, conditions=conditions)
+def run_day(conditions, policy_name="nearest", seed=1000, n_orders=60, n_drivers=12):
+    env = FoodRescueEnv(n_orders=n_orders, n_drivers=n_drivers, seed=seed, conditions=conditions)
     policy = get_baseline_policy(policy_name, seed=seed)
     obs, _ = env.reset(seed=seed)
     done = False
@@ -27,6 +34,15 @@ def run_day(conditions, policy_name="nearest", seed=1000):
 def test_all_conditions_off_matches_ideal(seed):
     ideal_metrics = run_day(None, seed=seed).compute_metrics()
     without_conditions = run_day(ConditionSettings.only(), seed=seed).compute_metrics()
+    assert {key: without_conditions[key] for key in ideal_metrics} == ideal_metrics
+
+
+@pytest.mark.parametrize("seed", range(1000, 1030))
+def test_all_conditions_off_matches_ideal_at_city_scale(seed):
+    ideal_metrics = run_day(None, seed=seed, n_orders=500, n_drivers=50).compute_metrics()
+    without_conditions = run_day(
+        ConditionSettings.only(), seed=seed, n_orders=500, n_drivers=50
+    ).compute_metrics()
     assert {key: without_conditions[key] for key in ideal_metrics} == ideal_metrics
 
 
@@ -125,6 +141,41 @@ def test_crosses_circle():
     zone = ConstructionZone(lat=40.44, lon=-80.0, radius_km=1.0, start=0, end=1440)
     assert crosses_circle((40.44, -80.1), (40.44, -79.9), zone)
     assert not crosses_circle((40.50, -80.1), (40.50, -79.9), zone)
+
+
+def test_downtown_share():
+    lat, lon = DOWNTOWN
+    assert measure_downtown_share(DOWNTOWN, (lat + 0.01, lon)) == pytest.approx(1.0)
+    assert measure_downtown_share((lat + 0.2, lon - 0.1), (lat + 0.2, lon + 0.1)) == 0.0
+    assert measure_downtown_share((lat + 0.2, lon), (lat + 0.1, lon)) == 0.0
+    radius_in_degrees = DOWNTOWN_RADIUS_KM / 111.32
+    assert measure_downtown_share(DOWNTOWN, (lat + 2 * radius_in_degrees, lon)) == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("seed", range(1000, 1005))
+def test_rush_traffic_only_slows_trips_through_downtown(seed):
+    env = run_day(ConditionSettings.only("traffic"), seed=seed)
+    outside = [
+        trip
+        for trip in env.trip_log
+        if measure_downtown_share(trip.start, trip.pickup) == 0.0
+        and measure_downtown_share(trip.pickup, trip.end) == 0.0
+    ]
+    assert outside
+    assert all(trip.delays.traffic_min == 0 for trip in outside)
+    assert any(trip.delays.traffic_min > 0 for trip in env.trip_log)
+
+
+@pytest.mark.parametrize("seed", range(1000, 1005))
+def test_trip_time_is_ideal_time_plus_named_delays(seed):
+    env = run_day(ConditionSettings(), seed=seed)
+    planned = [trip for trip in env.trip_log if trip.outcome is not TripOutcome.BREAKDOWN]
+    for trip in planned:
+        ideal = max(1, math.ceil(haversine_km(*trip.start, *trip.pickup) / env.speed_km_per_min))
+        ideal += math.ceil(haversine_km(*trip.pickup, *trip.end) / env.speed_km_per_min)
+        named = sum(vars(trip.delays).values()) + trip.refuel_min
+        luck = trip.incidents.police_min + trip.incidents.pickup_delay_min
+        assert trip.end_time - trip.start_time == ideal + SERVICE_MIN + named + luck
 
 
 def test_unknown_condition_is_rejected():
