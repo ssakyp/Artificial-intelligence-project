@@ -79,15 +79,15 @@
 
 ### Slide 13 · Ideal vs. Realistic Conditions
 > "So far every trip ran in ideal conditions. We then added **11 real-world conditions**: rain and snow, heat, traffic, construction, driver experience, vehicle condition, breakdowns, police stops, pickup delays, fuel and parking.
-> - Every policy gets worse. On 100 orders, Nearest Driver falls from **51.0%** to **17.6%** of fresh orders on time, and our original DQN from **87.2%** to **38.0%**.
-> - We gave the DQN the current weather, traffic, breakdown risk, driver experience and fuel level, and retrained it. It reaches **48.3%**, about **10 points** more than the original.
-> - To check that the new inputs are the reason, we trained the same way but hid the conditions. That model gets only **39.5%**, so seeing the conditions is what helps.
-> - The cost is more total waste, **106.3** vs. **96.5** units for Nearest, because it holds back more shelf-stable orders."
+> - Every policy gets worse. On 100 orders, Nearest Driver falls from **51.0%** to **22.0%** of fresh orders on time, and our original DQN from **87.2%** to **44.3%**. So the DQN still saves about twice as much fresh food, although it was trained only on ideal days.
+> - We also retrained the DQN on realistic days. On 100 orders the gain is **+3.3 ± 5.4 points**, which is within chance, and it wastes more food in total, **97.0** vs. **88.0** units. On 500 orders the gain is clear: **+7.7 ± 2.4 points**.
+> - We checked whether seeing the weather, traffic and driver data helps. We trained each version three times: with the conditions it averages **44.9%**, without them **47.8%**. So these inputs did not help, and we report that honestly."
 
 ### Slide 14 · Which Conditions Matter Most
 > "We turned the conditions off one at a time.
-> - **Parking** costs the most: without it the DQN saves **59.1%** instead of **48.3%**, because it adds minutes to every trip.
-> - Bad weather comes next. Breakdowns and police stops are dramatic but rare, and for most conditions the effect on the DQN is too small to separate from chance."
+> - **Parking** costs the most: without it the DQN saves **62.8%** instead of **47.5%**, because it adds minutes to every trip.
+> - Fuel stops and bad weather come next, at **60.5%** and **58.7%** without them.
+> - One result needs care: the DQN does worse with traffic turned off, probably because it was trained with traffic on. Rush traffic affects only downtown, not the whole city."
 
 ### Slide 15 · Critical Reflection (Flaws & Limitations)
 > "To be transparent about limitations:
@@ -101,9 +101,9 @@
 > Better yet, we actually **implemented and verified** the driver dispatch cap live: capping drivers at **≤5 trips/day** cuts Gini workload inequality from **`0.30` to `0.25`** and reduces total waste (`59 → 52` units) with **zero drop in fresh food rescued (`82.3%`)**."
 
 ### Slide 17 · Live Code & Interactive Command Center Demo
-> "Finally, here is our live demo—both the reproducible CLI (`run_demo.py`, running in under 2 seconds) and our **FoodRescue AI Command Center** (`http://127.0.0.1:8080`), where we can show five things right now:
+> "Finally, here is our live demo—both the reproducible CLI (`run_demo.py`, running in under 2 seconds) and our **FoodRescue AI Command Center** (`http://127.0.0.1:8080`), where we can show five things right now. The page opens in the Simple view; we press **V** for the Detailed view before items 2 to 4:
 > 1. **Split-Screen Pittsburgh Map** with real OSRM roads and live `82.3% vs 47.1%` scoreboard.
 > 2. **Beat-the-AI Quiz (`C`)** — Professor, before we reveal the Q-values, would you dispatch or hold a rush-hour box?
 > 3. **Counterfactual What-If XAI** — click an order and flip `Non-fresh → Fresh` live on PyTorch to watch DQN instantly reverse its decision on the map.
 > 4. **AI Lab (`L`)** — benchmark all 7 models + CP-SAT on any parameters you choose in 2 seconds, or **Train Live** a brand-new DQN from scratch in 4 seconds and deploy it straight onto the Pittsburgh map!
-> 5. **Realistic Conditions** — in Setup, pick *Realistic Day* or *Snowstorm*, or switch any of the 11 conditions on or off. Professor, which one should we change?"
+> 5. **Realistic Conditions** — in Setup, pick *Realistic Day* or *Snowstorm*, or switch any of the 11 conditions on or off. In the Simple view, click a driver to see how many minutes traffic, snow or parking add to the trip. Professor, which one should we change?"

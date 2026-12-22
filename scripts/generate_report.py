@@ -23,6 +23,16 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from experiments.realistic import (
+    CONDITIONS_HIDDEN,
+    CONDITIONS_SEEN,
+    ORIGINAL_DQN,
+    REALISTIC,
+    RETRAINED_DQN,
+    average_run_group,
+    describe_gain,
+)
+
 
 FOREST = colors.HexColor("#14281D")
 TEAL = colors.HexColor("#2A9D8F")
@@ -59,8 +69,9 @@ def _add_realistic_section(story: list, *, h2: ParagraphStyle, body: ParagraphSt
     summary = pd.read_csv("results/summary_realistic.csv")
     effects = pd.read_csv("results/summary_condition_off.csv", keep_default_na=False)
     retrained = effects[effects["policy"] == "Retrained DQN"].set_index("disabled")["fresh_on_time_pct_mean"]
-    hidden_inputs = pd.read_csv("results/summary_hidden_inputs.csv").set_index("policy")
-    hidden = hidden_inputs.loc["Retrained DQN, conditions hidden", "fresh_on_time_pct_mean"]
+    daily = pd.read_csv("results/eval_realistic.csv")
+    small_day, city_day = (daily[(daily["mode"] == REALISTIC) & (daily["n_orders"] == size)] for size in (100, 500))
+    runs = pd.read_csv("results/summary_training_runs.csv")
     table_rows = [["Orders", "Conditions", "Policy", "Fresh On-Time %", "Wasted Units", "Breakdowns", "Late"]]
     for row in summary.to_dict("records"):
         table_rows.append(
@@ -91,12 +102,16 @@ def _add_realistic_section(story: list, *, h2: ParagraphStyle, body: ParagraphSt
     story.append(Image("results/charts/condition_effects.png", width=6.3 * inch, height=2.9 * inch))
     story.append(
         Paragraph(
-            f"Turning off one condition at a time shows that parking costs the retrained DQN the most: without it, fresh on-time "
-            f"rises from {retrained['']:.1f}% to {retrained['parking']:.1f}%, because parking adds minutes to every trip. "
-            f"With the same training but the condition inputs hidden, the DQN reaches only {hidden:.1f}%, so seeing the conditions "
-            "explains the gain. For most other conditions the 95% interval includes zero. The retrained DQN gains fresh deliveries on 100 orders by "
-            "holding back more shelf-stable orders, which raises total waste. CP-SAT is not reported here. It is also an offline "
-            "reference rather than a strict upper bound, since it measures pickups from each driver's starting point.",
+            f"Every DQN clearly beats Nearest Driver, even the original one, which was trained only on ideal days. Retraining on "
+            f"realistic days changes fresh on-time by {describe_gain(small_day, RETRAINED_DQN, ORIGINAL_DQN)} points on 100 orders "
+            f"(95% interval, so within chance) and by {describe_gain(city_day, RETRAINED_DQN, ORIGINAL_DQN)} points on 500 orders. "
+            f"On 100 orders it also raises total waste. We trained each version three times from different seeds: the runs that see "
+            f"the conditions average {average_run_group(runs, CONDITIONS_SEEN):.1f}% on 100 orders and the runs that do not see "
+            f"them average {average_run_group(runs, CONDITIONS_HIDDEN):.1f}%, so the condition inputs did not help. "
+            f"Turning off one condition at a time, parking costs the retrained DQN the most: without it, fresh on-time rises from "
+            f"{retrained['']:.1f}% to {retrained['parking']:.1f}%, followed by fuel stops and bad weather. The DQN does worse with "
+            "traffic turned off, probably because it was trained with traffic on. CP-SAT is not reported here. It is also an "
+            "offline reference rather than a strict upper bound, since it measures pickups from each driver's starting point.",
             body,
         )
     )

@@ -11,6 +11,8 @@ from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.presentation import Presentation as Deck
 from pptx.slide import Slide
 
+from experiments.realistic import NEAREST, ORIGINAL_DQN, REALISTIC, RETRAINED_DQN, describe_gain
+
 DECK_PATH = Path("submission") / "Learning to Dispatch Rescued Food-redesigned.pptx"
 RESULTS_DIR = Path("results")
 CHARTS_DIR = RESULTS_DIR / "charts"
@@ -133,37 +135,38 @@ def renumber(deck: Deck) -> None:
 
 
 def build_comparison_cards() -> tuple[tuple[str, str], ...]:
-    rows = pd.read_csv(RESULTS_DIR / "summary_realistic.csv").set_index(["n_orders", "mode", "policy"])
-    realistic = rows.loc[(100, "realistic")]
-    fresh = realistic["fresh_on_time_pct_mean"]
-    waste = realistic["food_wasted_units_mean"]
-    hidden = pd.read_csv(RESULTS_DIR / "summary_hidden_inputs.csv").set_index("policy")["fresh_on_time_pct_mean"]
+    results = pd.read_csv(RESULTS_DIR / "eval_realistic.csv")
+    realistic = results[results["mode"] == REALISTIC]
+    small_day, city_day = (realistic[realistic["n_orders"] == size] for size in (100, 500))
+    fresh = small_day.groupby("policy")["fresh_on_time_pct"].mean()
     return (
         (
-            "Seeing the conditions helps: ",
-            f"on 100 orders the retrained DQN saves {fresh['Retrained DQN']:.1f}% of fresh orders. With the same training "
-            f"but the conditions hidden it gets {hidden['Retrained DQN, conditions hidden']:.1f}%, close to the original.",
+            "The DQN still wins: ",
+            f"on 100 realistic orders the original DQN saves {fresh[ORIGINAL_DQN]:.1f}% of fresh orders "
+            f"vs. {fresh[NEAREST]:.1f}% for Nearest, although it was trained on ideal days.",
         ),
         (
-            "The cost: ",
-            f"it holds more shelf-stable orders, so total waste is {waste['Retrained DQN']:.1f} units "
-            f"vs. {waste['Nearest Driver']:.1f} for Nearest. Every policy does far worse than in ideal conditions.",
+            "Retraining is mixed: ",
+            f"{describe_gain(small_day, RETRAINED_DQN, ORIGINAL_DQN)} points on 100 orders (within chance), "
+            f"{describe_gain(city_day, RETRAINED_DQN, ORIGINAL_DQN)} on 500. "
+            "Over 3 training runs, seeing the conditions did not help.",
         ),
     )
 
 
 def build_effect_cards() -> tuple[tuple[str, str], ...]:
     rows = pd.read_csv(RESULTS_DIR / "summary_condition_off.csv", keep_default_na=False)
-    fresh = rows[rows["policy"] == "Retrained DQN"].set_index("disabled")["fresh_on_time_pct_mean"]
+    fresh = rows[rows["policy"] == RETRAINED_DQN].set_index("disabled")["fresh_on_time_pct_mean"]
     return (
         (
             "Parking costs the most: ",
             f"without it the DQN saves {fresh['parking']:.1f}% of fresh orders instead of {fresh['']:.1f}%. "
-            "It adds minutes to every trip.",
+            f"Fuel stops ({fresh['fuel']:.1f}%) and bad weather ({fresh['weather']:.1f}%) come next.",
         ),
         (
-            "Rare incidents matter less: ",
-            "breakdowns and police stops hit few trips. For most conditions the DQN's 95% interval includes zero.",
+            "Read with care: ",
+            "the DQN does worse with traffic off, probably because it trained with traffic on. "
+            "Nearest also loses the most to parking.",
         ),
     )
 

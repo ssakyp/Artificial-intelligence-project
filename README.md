@@ -62,6 +62,8 @@ Open http://127.0.0.1:8080. To use another port, set the `PORT` environment vari
 
 The page plays one simulated day, 08:00 to 18:00, twice side by side: once with the policy you pick and once with the nearest-driver baseline, on the same orders and drivers.
 
+The page opens in the **Simple** view. It shows only fresh orders, drivers on shift and what is slowing drivers down right now. Click a driver to see its route on both maps and how many minutes each condition adds to the trip. Press `V` or use the switch at the top for the **Detailed** view, which adds every order and route, the *Why AI* tab, Tour, Quiz and AI Lab. The rest of this section describes the Detailed view.
+
 In the sidebar you choose the policy, how many orders and drivers to simulate, the demand pattern and the delivery conditions. Top-k, the chance that a driver declines, the penalty for spoiled fresh food and the random seed are under *Advanced settings*. When a run finishes, a table compares the policy's end-of-day numbers with the baseline. Below it, a feed lists what the policy decided for each order; select an entry to find that order on both maps.
 
 | On the map | Meaning |
@@ -74,6 +76,7 @@ In the sidebar you choose the policy, how many orders and drivers to simulate, t
 | Green check | Delivered |
 | Red cross | Spoiled |
 | Dashed amber circle | Active construction zone |
+| Dashed red circle | Downtown rush-hour traffic |
 | Red *breakdown* label | Driver waiting for a repair |
 
 The address bar always holds the settings of the run on screen, so a bookmark or a copied address reopens the same scenario. **Copy link** also adds the current time (for example `&at=12:40`), and opening that link pauses at that moment. Links point at your own server (`127.0.0.1`), so whoever opens one needs the project running on their machine.
@@ -91,8 +94,8 @@ To prepare for an offline demo, open the page once on the machine you'll present
 | Condition | Effect |
 | --- | --- |
 | Rain and snow | Trips 15% or 35% slower, higher breakdown risk |
-| Hot weather | Fresh orders arriving in the heat have 25% less slack before they spoil |
-| Rush-hour traffic | Trips starting 10:45-12:15 or 14:00-15:30 are 25% slower |
+| Hot weather | Never on the same day as snow. Fresh orders arriving in the heat have 25% less slack before they spoil |
+| Rush-hour traffic | Between 10:45-12:15 and 14:00-15:30, the part of a trip within 5 km of downtown is 50% slower |
 | Construction | Three zones with active hours: 8 extra minutes and higher breakdown risk |
 | Driver experience | 2-10 years; experienced drivers lose less time in bad weather and have fewer breakdowns and police stops |
 | Vehicle condition | Good, worn or poor: 1%, 4% or 10% base breakdown chance per trip |
@@ -100,7 +103,7 @@ To prepare for an offline demo, open the page once on the machine you'll present
 | Police stops | 5% chance per trip of a 5-15 minute delay |
 | Pickup delays | 15% chance that the food isn't ready, 5-15 minutes |
 | Fuel | A driver who runs low spends 10 minutes refuelling |
-| Parking | 2-8 minutes at each stop, longest downtown at rush hour |
+| Parking | 2-8 minutes at each stop, longest downtown and at rush hour |
 
 These numbers are our assumptions, because FoodGo has no data on them. They are constants at the top of `env/conditions.py`. The same seed gives every policy the same weather, zones, drivers and vehicles. Policies see current conditions and breakdown risk, but never future incidents.
 
@@ -124,6 +127,8 @@ There is no build step and no Node.js. `server.py` serves the files below as the
 | `frontend/js/api.js` | Calls `/api/simulate` and checks the response |
 | `frontend/js/state.js` | Shared state and the start and end of the simulated day |
 | `frontend/js/render-panel.js` | Works out where every order and driver is at the current minute and draws one map |
+| `frontend/js/simple-view.js` | Simple view: the line of current conditions and the driver and order cards |
+| `frontend/js/simple-panel.js` | Draws one map in the Simple view |
 | `frontend/js/markers.js` | Draws what surrounds the icons: driver teardrops, countdown rings, labels |
 | `frontend/js/icons.js` | Loads the SVG icons and caches them at the screen's pixel ratio |
 | `frontend/js/map-camera.js`, `map-gestures.js` | The shared zoom and pan, and the scroll, drag, double-click and button handling |
@@ -178,7 +183,9 @@ python -m experiments.realistic effects
 python -m experiments.realistic_plots
 ```
 
-`train` makes the retrained model and the hidden-inputs one, both on 100 orders. The retrained model is used for every size: on validation days it did better on 500 orders than a version trained further on 500. `evaluate` compares Nearest Driver, the original DQN and the retrained DQN in both modes. `effects` turns off one condition at a time, and also tests a DQN trained the same way with the condition inputs hidden.
+`train` trains six models on 100 orders: three that see the conditions and three that don't, each from a different seed. They are saved in `checkpoints/realistic_runs/`. The model that sees the conditions and scores best on the validation days becomes `checkpoints/dqn_realistic.pt`, which the demo and the dashboard use for every size.
+
+`evaluate` compares Nearest Driver, the original DQN and the retrained DQN in both modes. `effects` turns off one condition at a time and also tests all six training runs.
 
 CP-SAT is an offline reference, not a strict upper bound: it measures every pickup from the driver's starting point instead of the previous drop-off.
 
