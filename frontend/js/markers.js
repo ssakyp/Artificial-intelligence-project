@@ -16,8 +16,11 @@ const LABEL_HALO_WIDTH = 3.2;
 const LABEL_GAP = 5;
 const LABEL_BASELINE_OFFSET = 3.5;
 
+const AREA_LABEL_HALO = "rgba(9, 17, 14, 0.85)";
 const CONSTRUCTION_FILL = "rgba(245, 158, 11, 0.16)";
 const CONSTRUCTION_STROKE = "#f59e0b";
+const TRAFFIC_FILL = "rgba(239, 68, 68, 0.13)";
+const TRAFFIC_STROKE = "#ef4444";
 
 export function snapToPixel(ctx, [x, y]) {
   const { a: pixelRatio } = ctx.getTransform();
@@ -218,21 +221,35 @@ export function drawEventRipple(ctx, { center: [x, y], progress, color, label })
   ctx.restore();
 }
 
-export function drawConstructionZone(ctx, { center: [x, y], radius }) {
+export function drawConstructionZone(ctx, { center, radius }) {
+  drawConditionArea(ctx, {
+    center, radius, fill: CONSTRUCTION_FILL, stroke: CONSTRUCTION_STROKE, label: "🚧 Construction",
+  });
+}
+
+export function drawTrafficArea(ctx, { center, radius }) {
+  drawConditionArea(ctx, { center, radius, fill: TRAFFIC_FILL, stroke: TRAFFIC_STROKE, label: "🚗 Rush traffic" });
+}
+
+function drawConditionArea(ctx, { center: [x, y], radius, fill, stroke, label }) {
   ctx.save();
   ctx.beginPath();
   ctx.arc(x, y, radius, 0, FULL_TURN);
-  ctx.fillStyle = CONSTRUCTION_FILL;
+  ctx.fillStyle = fill;
   ctx.fill();
-  ctx.strokeStyle = CONSTRUCTION_STROKE;
+  ctx.strokeStyle = stroke;
   ctx.lineWidth = 1.6;
   ctx.setLineDash([7, 5]);
   ctx.stroke();
   ctx.font = PILL_FONT;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = CONSTRUCTION_STROKE;
-  ctx.fillText("🚧 Construction", x, y - radius + 14);
+  ctx.setLineDash([]);
+  ctx.lineWidth = LABEL_HALO_WIDTH;
+  ctx.strokeStyle = AREA_LABEL_HALO;
+  ctx.strokeText(label, x, y - radius - 9);
+  ctx.fillStyle = stroke;
+  ctx.fillText(label, x, y - radius - 9);
   ctx.restore();
 }
 

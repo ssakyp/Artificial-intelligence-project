@@ -33,7 +33,12 @@ from agents.q_learning import TabularQLearningAgent
 from baselines.heuristics import get_baseline_policy
 from env.conditions import (
     BREAKDOWN_REPAIR_MIN,
+    DOWNTOWN,
+    DOWNTOWN_RADIUS_KM,
+    RUSH_WINDOWS,
     TRAFFIC_SLOWDOWN,
+    WEATHER_SLOWDOWN,
+    ZONE_DELAY_MIN,
     ConditionSettings,
     DayConditions,
     TripOutcome,
@@ -109,7 +114,12 @@ def _describe_day(day: DayConditions | None) -> Dict[str, object] | None:
     return {
         "enabled": list(day.settings.enabled_names()),
         "weather": [
-            {"start": block.start, "end": block.end, "kind": block.weather.value}
+            {
+                "start": block.start,
+                "end": block.end,
+                "kind": block.weather.value,
+                "slowdown_pct": round(100 * WEATHER_SLOWDOWN[block.weather]),
+            }
             for block in day.weather_blocks
         ],
         "zones": [
@@ -122,6 +132,29 @@ def _describe_day(day: DayConditions | None) -> Dict[str, object] | None:
             }
             for zone in day.zones
         ],
+        "zone_delay_min": ZONE_DELAY_MIN,
+        "traffic": _describe_traffic() if day.settings.traffic else None,
+    }
+
+
+def _describe_traffic() -> Dict[str, object]:
+    lat, lon = DOWNTOWN
+    return {
+        "lat": lat,
+        "lon": lon,
+        "radius_km": DOWNTOWN_RADIUS_KM,
+        "slowdown_pct": round(100 * TRAFFIC_SLOWDOWN),
+        "windows": [{"start": start, "end": end} for start, end in RUSH_WINDOWS],
+    }
+
+
+def _describe_delays(trip: TripLog) -> Dict[str, int]:
+    return {
+        "weather": trip.delays.weather_min,
+        "traffic": trip.delays.traffic_min,
+        "construction": trip.delays.construction_min,
+        "parking": trip.delays.parking_min,
+        "refuel": trip.refuel_min,
     }
 
 
@@ -490,6 +523,7 @@ def _simulate_trace(
                     "d_lon": trip.end[1],
                     "outcome": trip.outcome.value,
                     "has_picked_up": trip.pickup_time is not None,
+                    "delays": _describe_delays(trip),
                 }
             )
             incident_events.extend(_list_trip_incidents(trip, decision_seq))

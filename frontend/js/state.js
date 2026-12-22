@@ -8,6 +8,7 @@ export const RUSH_WINDOWS = Object.freeze([
 
 export const EntityKind = Object.freeze({ Order: "order", Driver: "driver" });
 export const MapSide = Object.freeze({ Policy: "left", Baseline: "right" });
+export const ViewMode = Object.freeze({ Simple: "simple", Detailed: "detailed" });
 export const ThemeMode = Object.freeze({ Light: "light", Dark: "dark" });
 
 export const appState = {
@@ -21,6 +22,7 @@ export const appState = {
   showHeatmap: false,
   showDiffWins: true,
   theme: ThemeMode.Dark,
+  viewMode: ViewMode.Simple,
   hoverHitboxes: { [MapSide.Policy]: [], [MapSide.Baseline]: [] },
   pointer: null,
   mapHoveredEntity: null,

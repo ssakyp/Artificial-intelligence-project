@@ -2,6 +2,7 @@ import { appState } from "./state.js";
 import { formatTime } from "./format.js";
 
 const BREAKDOWN_REPAIR_MINUTES = 60;
+const CHANGING_WEATHER = "auto";
 
 export const ScenarioMode = Object.freeze({ Ideal: "ideal", Realistic: "realistic" });
 export const TripOutcome = Object.freeze({ Delivered: "delivered", Late: "late", Breakdown: "breakdown" });
@@ -15,7 +16,7 @@ export const CONDITION_SETTING_NAMES = Object.freeze(["mode", "weather", ...COND
 
 export const DEFAULT_CONDITION_SETTINGS = Object.freeze({
   mode: ScenarioMode.Ideal,
-  weather: "auto",
+  weather: CHANGING_WEATHER,
   ...Object.fromEntries(CONDITION_FIELDS.map((name) => [name, "1"])),
 });
 
@@ -44,6 +45,7 @@ const INCIDENT_DESCRIPTIONS = Object.freeze({
 
 const conditionsPanelElement = document.getElementById("conditionsPanel");
 const conditionOptionsElement = document.getElementById("conditionOptions");
+const changingWeatherElements = conditionOptionsElement.querySelectorAll("[data-changing-weather]");
 
 export function pickConditionSettings(scenario) {
   return Object.fromEntries(CONDITION_SETTING_NAMES.map((name) => [name, scenario[name]]));
@@ -53,9 +55,25 @@ export function describeIncident(incident) {
   return INCIDENT_DESCRIPTIONS[incident.kind](incident);
 }
 
+export function findWeatherBlock(conditions, minute) {
+  return conditions.weather.find(({ end }) => minute < end) ?? conditions.weather.at(-1);
+}
+
+export function getWeatherLabel(kind) {
+  return WEATHER_LABELS[kind];
+}
+
 export function describeWeatherAt(conditions, minute) {
-  const block = conditions.weather.find(({ end }) => minute < end) ?? conditions.weather.at(-1);
-  return WEATHER_LABELS[block.kind];
+  return getWeatherLabel(findWeatherBlock(conditions, minute).kind);
+}
+
+export function isTrafficActive(traffic) {
+  return traffic.windows.some(({ start, end }) => appState.simTime >= start && appState.simTime <= end);
+}
+
+export function describeRepairTime(data, driverId) {
+  const trip = data.trips.find((candidate) => candidate.driver_id === driverId && isBrokenDown(candidate));
+  return formatTime(trip.end_time + BREAKDOWN_REPAIR_MINUTES);
 }
 
 export function listActiveZones(conditions) {
@@ -85,6 +103,14 @@ export function describeDriverProfile(driver) {
 
 export function syncConditionOptions(form) {
   conditionOptionsElement.hidden = form.elements.mode.value !== ScenarioMode.Realistic;
+  const isWeatherFixed = form.elements.weather.value !== CHANGING_WEATHER;
+  changingWeatherElements.forEach((element) => { element.hidden = isWeatherFixed; });
+  if (isWeatherFixed) allowAllWeather(form);
+}
+
+function allowAllWeather(form) {
+  form.elements.cond_weather.checked = true;
+  form.elements.cond_heat.checked = true;
 }
 
 export function renderConditionsPanel({ policyName, baselineName, selected, baseline }) {

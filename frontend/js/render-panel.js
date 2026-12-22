@@ -9,12 +9,12 @@ import { getMapPalette } from "./palette.js";
 import { Icon, drawIcon } from "./icons.js";
 import {
   drawAiWinBeacon, drawCandidateRayLine, drawCandidateRayPill, drawCountdownRing,
-  drawBreakdownBadge, drawConstructionZone, drawDeclinedBadge, drawDriverLabel, drawDropoffPin, drawEventRipple, drawHeldBadge,
+  drawBreakdownBadge, drawConstructionZone, drawTrafficArea, drawDeclinedBadge, drawDriverLabel, drawDropoffPin, drawEventRipple, drawHeldBadge,
   drawIdleDriver, drawMovingDriver, drawOffShiftDriver, drawRouteFlowParticles,
   drawThermalHeat, drawUrgentPulse, drawWhatIfHoldRing, snapToPixel,
 } from "./markers.js";
 import { formatTime } from "./format.js";
-import { TripOutcome, describeDriverProfile, isBrokenDown, listActiveZones, locateOrder } from "./conditions.js";
+import { TripOutcome, describeDriverProfile, isBrokenDown, isTrafficActive, listActiveZones, locateOrder } from "./conditions.js";
 
 export const OrderStatus = Object.freeze({
   Waiting: "waiting",
@@ -69,7 +69,7 @@ export function drawPanel(canvas, { ctx, data, sideKey }) {
   const movingDriverSnapshots = driverSnapshots.filter(isDriverMoving);
 
   drawMapBackground(ctx, view);
-  listActiveZones(data.conditions).forEach((zone) => drawZone(ctx, { view, zone }));
+  drawConditionAreas(ctx, { view, conditions: data.conditions });
 
   // Optional Thermal Demand Heatmap layer
   if (appState.showHeatmap) {
@@ -176,17 +176,26 @@ export function drawPanel(canvas, { ctx, data, sideKey }) {
     drawInspectedCandidates(ctx, { view, data, decision: inspected, palette, phase: "pills", beaconPhase });
   }
 
-  appState.hoverHitboxes[sideKey] = buildHitboxes(view, { orderSnapshots: visibleOrderSnapshots, driverSnapshots });
+  appState.hoverHitboxes[sideKey] = buildHitboxes(view, {
+    orderSnapshots: visibleOrderSnapshots, driverSnapshots, describeOrder, describeDriver,
+  });
   return countPanelStats(data, orderSnapshots, driverSnapshots);
 }
 
-function drawZone(ctx, { view, zone }) {
-  const center = projectToScreen(view, zone);
-  const [, edgeY] = projectToScreen(view, { lat: zone.lat + zone.radius_km / KM_PER_LATITUDE_DEGREE, lon: zone.lon });
-  drawConstructionZone(ctx, { center, radius: Math.abs(center[1] - edgeY) });
+export function drawConditionAreas(ctx, { view, conditions }) {
+  if (!conditions) return;
+  const { traffic } = conditions;
+  if (traffic && isTrafficActive(traffic)) drawTrafficArea(ctx, projectArea(view, traffic));
+  listActiveZones(conditions).forEach((zone) => drawConstructionZone(ctx, projectArea(view, zone)));
 }
 
-function clearPanel(ctx, size, palette) {
+function projectArea(view, { lat, lon, radius_km: radiusKm }) {
+  const center = projectToScreen(view, { lat, lon });
+  const [, edgeY] = projectToScreen(view, { lat: lat + radiusKm / KM_PER_LATITUDE_DEGREE, lon });
+  return { center, radius: Math.abs(center[1] - edgeY) };
+}
+
+export function clearPanel(ctx, size, palette) {
   ctx.fillStyle = palette.MapBackground;
   ctx.fillRect(0, 0, size.w, size.h);
 }
@@ -247,7 +256,7 @@ function drawAiWinHighlights(ctx, { view, orderSnapshots, sideKey, beaconPhase, 
   });
 }
 
-function snapshotOrder(data, order) {
+export function snapshotOrder(data, order) {
   const simTime = appState.simTime;
   const outcome = data.outcomes[order.id];
   const expireTime = outcome?.expire_time ?? order.deadline;
@@ -310,7 +319,7 @@ function drawOrderTrail(ctx, { view, snapshot, palette, isFocused, hasFocus }) {
   ctx.restore();
 }
 
-function drawFocusedDropoff(ctx, { view, snapshot, palette }) {
+export function drawFocusedDropoff(ctx, { view, snapshot, palette }) {
   const { order } = snapshot;
   const from = projectToScreen(view, snapshot.point);
   const to = projectToScreen(view, { lat: order.d_lat, lon: order.d_lon });
@@ -371,7 +380,7 @@ function drawInspectedCandidates(ctx, { view, data, decision, palette, phase, be
   }
 }
 
-function drawOrderEventEffect(ctx, { view, snapshot, palette }) {
+export function drawOrderEventEffect(ctx, { view, snapshot, palette }) {
   const simTime = appState.simTime;
   if (snapshot.status === OrderStatus.Delivered && snapshot.order.fresh) {
     const age = simTime - snapshot.deliveryTime;
@@ -398,7 +407,7 @@ function drawOrderEventEffect(ctx, { view, snapshot, palette }) {
   }
 }
 
-function drawOrder(ctx, { view, snapshot, palette, pulsePhase, dim }) {
+export function drawOrder(ctx, { view, snapshot, palette, pulsePhase, dim }) {
   const center = snapToPixel(ctx, projectToScreen(view, snapshot.point));
   ctx.save();
   if (dim) ctx.globalAlpha = 0.42;
@@ -445,7 +454,7 @@ function measureDeliveredOpacity(snapshot) {
   return Math.max(DELIVERED_MIN_OPACITY, 1 - ageShare);
 }
 
-function snapshotDriver(data, { driver, sideKey }) {
+export function snapshotDriver(data, { driver, sideKey }) {
   const simTime = appState.simTime;
   const isOnShift = simTime >= driver.avail_start && simTime <= driver.avail_end;
   const restingState = isOnShift ? DriverState.Idle : DriverState.OffShift;
@@ -487,7 +496,7 @@ function snapshotMovingDriver(base, { sideKey, trip, leg, legStart, legEnd }) {
   return { ...base, state, trip, path, position, point: position.point };
 }
 
-function isDriverMoving(snapshot) {
+export function isDriverMoving(snapshot) {
   return snapshot.state === DriverState.ToPickup || snapshot.state === DriverState.Delivering;
 }
 
@@ -510,7 +519,7 @@ function projectRemainingRoute(view, snapshot) {
   return listRemainingPoints(snapshot.path, snapshot.position).map((point) => projectToScreen(view, point));
 }
 
-function drawDriverRoute(ctx, { view, snapshot, palette, flowPhase }) {
+export function drawDriverRoute(ctx, { view, snapshot, palette, flowPhase }) {
   const color = pickDriverColor(snapshot.state, palette);
 
   // Subtle completed "wake trail" behind driver
@@ -552,7 +561,7 @@ function drawDriverRoute(ctx, { view, snapshot, palette, flowPhase }) {
   drawRouteFlowParticles(ctx, { pts, color, phase: flowPhase });
 }
 
-function drawDriverBadge(ctx, { view, snapshot, palette }) {
+export function drawDriverBadge(ctx, { view, snapshot, palette }) {
   const center = snapToPixel(ctx, projectToScreen(view, snapshot.point));
   if (snapshot.state === DriverState.OffShift) {
     drawOffShiftDriver(ctx, center, palette);
@@ -566,7 +575,7 @@ function drawDriverBadge(ctx, { view, snapshot, palette }) {
   }
 }
 
-function drawHighlight(ctx, { view, snapshots, palette }) {
+export function drawHighlight(ctx, { view, snapshots, palette }) {
   const highlighted = snapshots.find((snapshot) => isSameEntity(snapshot.entity, getHighlightedEntity()));
   if (!highlighted) return;
   const [x, y] = projectToScreen(view, highlighted.point);
@@ -580,7 +589,7 @@ function drawHighlight(ctx, { view, snapshots, palette }) {
   ctx.stroke();
 }
 
-function buildHitboxes(view, { orderSnapshots, driverSnapshots }) {
+export function buildHitboxes(view, { orderSnapshots, driverSnapshots, describeOrder, describeDriver }) {
   const toHitbox = (radius, describe) => (snapshot) => {
     const [x, y] = projectToScreen(view, snapshot.point);
     return { x, y, radius, entity: snapshot.entity, tooltip: describe(snapshot) };
@@ -612,11 +621,11 @@ function describeDriver({ driver, state, trip, completedCount }) {
     title: `Driver D${driver.id}`,
     tag: state,
     isFresh: false,
-    meta: `${job}cap ${driver.cap} · ${completedCount} done · click for history · ${shift}${profile}`,
+    meta: `${job}carries ${driver.cap} units · ${completedCount} done · click for history · ${shift}${profile}`,
   };
 }
 
-function countPanelStats(data, orderSnapshots, driverSnapshots) {
+export function countPanelStats(data, orderSnapshots, driverSnapshots) {
   const totalFresh = data.orders.filter((o) => o.fresh).length;
   const freshOrders = orderSnapshots.filter((snapshot) => snapshot.order.fresh);
   return {

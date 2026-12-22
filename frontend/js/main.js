@@ -1,5 +1,5 @@
 import {
-  DAY_END_MINUTES, DAY_START_MINUTES, EntityKind, MapSide, ThemeMode, appState,
+  DAY_END_MINUTES, DAY_START_MINUTES, EntityKind, MapSide, ThemeMode, ViewMode, appState,
   computeDiffWins, detectKeyMoments, isRushHour,
 } from "./state.js";
 import { fetchSimulation } from "./api.js";
@@ -11,6 +11,8 @@ import { TILE_ATTRIBUTION } from "./map-view.js";
 import { RouteLoadResult, loadRoadRoutes } from "./road-routes.js";
 import { hideRunProgress, showSimulationStep } from "./run-progress.js";
 import { drawPanel } from "./render-panel.js";
+import { drawSimplePanel } from "./simple-panel.js";
+import { attachSimpleView, isSimpleView, readSavedView, showView, syncSimpleView } from "./simple-view.js";
 import { flyToPoint, resetCamera, smoothResetCamera, stepCameraAnimation } from "./map-camera.js";
 import { MapZoomAction, attachMapGestures, attachZoomControls, syncZoomControls, zoomFirstMap } from "./map-gestures.js";
 import { preloadIcons } from "./icons.js";
@@ -92,6 +94,7 @@ const MAX_FRAME_SECONDS = 0.25;
 const STEP_MINUTES = 5;
 const LARGE_STEP_MINUTES = 30;
 const TOOLTIP_OFFSET_PX = 14;
+const DETAILED_VIEW_KEYS = Object.freeze(["n", "t", "c", "l", "h", "w"]);
 
 const elements = Object.freeze({
   sidebar: document.getElementById("sidebar"),
@@ -175,6 +178,7 @@ function startApp() {
   preloadIcons().catch(showRunError);
   initTheme();
   attachTabs();
+  attachViewModes();
   attachSidebarToggle();
   attachHelpModal();
   applyScenarioFromUrl({ form: elements.form, fieldNames: SCENARIO_FIELDS });
@@ -240,6 +244,31 @@ function switchSidebarTab(tabName) {
   });
 }
 
+function attachViewModes() {
+  showView(readSavedView());
+  attachSimpleView({
+    onViewChange: changeView,
+    onClearSelection: clearSelection,
+    onTryRealisticDay: () => runPreset("realistic_day"),
+  });
+}
+
+function changeView(viewMode) {
+  clearSelection();
+  if (viewMode === ViewMode.Simple) {
+    exitDemoTour();
+    exitChallenge();
+    switchSidebarTab("insights");
+    showBothMaps();
+  }
+  showView(viewMode);
+}
+
+function showBothMaps() {
+  elements.compareToggle.checked = true;
+  syncMapLayout();
+}
+
 function ensureSidebarVisible() {
   if (elements.sidebar.classList.contains("is-collapsed")) {
     elements.sidebar.classList.remove("is-collapsed");
@@ -281,19 +310,20 @@ function attachSpeedPills() {
 function attachPresets() {
   elements.presetBar?.addEventListener("click", (evt) => {
     const btn = evt.target.closest("button[data-preset]");
-    if (!btn) return;
-    const preset = DEMO_PRESETS[btn.dataset.preset];
-    if (!preset) return;
-    Object.entries({ ...DEFAULT_CONDITION_SETTINGS, ...preset }).forEach(([name, value]) => {
-      const field = elements.form.elements[name];
-      if (!field) return;
-      if (field.type === "checkbox") field.checked = value === "1";
-      else field.value = value;
-    });
-    syncConditionOptions(elements.form);
-    markActivePreset(btn.dataset.preset);
-    void runScenario();
+    if (btn) runPreset(btn.dataset.preset);
   });
+}
+
+function runPreset(presetKey) {
+  const preset = { ...DEFAULT_CONDITION_SETTINGS, ...DEMO_PRESETS[presetKey] };
+  Object.entries(preset).forEach(([name, value]) => {
+    const field = elements.form.elements[name];
+    if (field.type === "checkbox") field.checked = value === "1";
+    else field.value = value;
+  });
+  syncConditionOptions(elements.form);
+  markActivePreset(presetKey);
+  void runScenario();
 }
 
 function markActivePreset(activeKey = null) {
@@ -809,14 +839,16 @@ function attachViewToggles() {
   elements.heatmapToggle?.addEventListener("change", () => {
     appState.showHeatmap = elements.heatmapToggle.checked;
   });
-  elements.compareToggle.addEventListener("change", () => {
-    const isComparing = elements.compareToggle.checked;
-    elements.baselineCard.hidden = !isComparing;
-    elements.arena.classList.toggle("is-single", !isComparing);
-  });
+  elements.compareToggle.addEventListener("change", syncMapLayout);
   elements.spoiledToggle.addEventListener("change", () => {
     appState.showSpoiled = elements.spoiledToggle.checked;
   });
+}
+
+function syncMapLayout() {
+  const isComparing = elements.compareToggle.checked;
+  elements.baselineCard.hidden = !isComparing;
+  elements.arena.classList.toggle("is-single", !isComparing);
 }
 
 function attachKeyboardShortcuts() {
@@ -845,6 +877,7 @@ function isInteractiveTarget(target) {
 function findShortcut(evt) {
   const step = evt.shiftKey ? LARGE_STEP_MINUTES : STEP_MINUTES;
   const key = evt.key.length === 1 ? evt.key.toLowerCase() : evt.key;
+  if (isSimpleView() && DETAILED_VIEW_KEYS.includes(key)) return null;
   const shortcuts = {
     " ": togglePlayback,
     ArrowRight: () => stepTime(step),
@@ -875,6 +908,7 @@ function findShortcut(evt) {
       appState.showDiffWins = elements.diffWinsToggle.checked;
     },
     d: toggleTheme,
+    v: () => changeView(isSimpleView() ? ViewMode.Detailed : ViewMode.Simple),
     "?": () => { elements.helpModal.hidden = !elements.helpModal.hidden; },
   };
   return shortcuts[key] ?? null;
@@ -896,7 +930,7 @@ function attachPanel(panel) {
     }
     appState.selectedEntity = { ...hit.entity, sideKey: panel.sideKey };
     appState.selectedDecisionId = null;
-    if (hit.entity.kind === EntityKind.Order) {
+    if (hit.entity.kind === EntityKind.Order && !isSimpleView()) {
       ensureSidebarVisible();
       switchSidebarTab("xai");
     }
@@ -977,6 +1011,7 @@ function renderFrame() {
   syncMdpHud(statsBySide[MapSide.Policy]);
   syncDriverHud();
   syncLiveTicker();
+  syncSimpleView();
   updateDecisionFeed();
   updateDeliveryChart();
   syncZoomControls();
@@ -1036,7 +1071,7 @@ function syncLiveAdvantage(statsBySide) {
     setTextIfChanged(badge, `+${diff} fresh ahead`);
   } else if (diff < 0) {
     badge.className = "live-delta-badge is-behind";
-    setTextIfChanged(badge, `${diff} fresh`);
+    setTextIfChanged(badge, `${-diff} fresh behind`);
   } else {
     badge.className = "live-delta-badge is-tied";
     setTextIfChanged(badge, "Tied live");
@@ -1102,9 +1137,10 @@ function syncDriverHud() {
     ${driver.vehicle ? `<div class="hud-shift-row"><span>${describeDriverProfile(driver)}</span></div>` : ""}
     <div class="hud-shift-track"><span class="hud-shift-fill" style="width: ${shiftPct}%"></span></div>
     <div class="hud-stats">
-      <div class="hud-stat"><strong>${doneTrips.length}/${wl?.orders ?? doneTrips.length}</strong><span>Trips</span></div>
-      <div class="hud-stat"><strong>${wl?.fresh_orders ?? 0}</strong><span>Fresh</span></div>
-      <div class="hud-stat"><strong>${driver.cap}u · ${wl?.km ?? 0}km</strong><span>Cap · Day</span></div>
+      <div class="hud-stat"><strong>${doneTrips.length}/${wl?.orders ?? doneTrips.length}</strong><span>Trips done</span></div>
+      <div class="hud-stat"><strong>${wl?.fresh_orders ?? 0}</strong><span>Fresh trips</span></div>
+      <div class="hud-stat"><strong>${driver.cap} units</strong><span>Can carry</span></div>
+      <div class="hud-stat"><strong>${wl?.km ?? 0} km</strong><span>Whole day</span></div>
     </div>
     ${tripChips}
   `;
@@ -1180,7 +1216,8 @@ function listVisiblePanels() {
 }
 
 function renderPanel(panel) {
-  const stats = drawPanel(panel.canvas, { ctx: panel.ctx, data: appState[panel.dataKey], sideKey: panel.sideKey });
+  const drawMap = isSimpleView() ? drawSimplePanel : drawPanel;
+  const stats = drawMap(panel.canvas, { ctx: panel.ctx, data: appState[panel.dataKey], sideKey: panel.sideKey });
   if (stats) {
     renderPanelStats(panel.statsElement, stats);
     if (panel.progressBar && stats.totalFresh > 0) {
