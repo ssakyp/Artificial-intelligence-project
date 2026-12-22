@@ -1,6 +1,7 @@
 import { appState, getInspectedDecision } from "./state.js";
 import { formatNumber, formatSignedNumber, formatTime } from "./format.js";
 import { Icon, buildIconUrl } from "./icons.js";
+import { describeIncident } from "./conditions.js";
 import { bindWhatIfControls, buildWhatIfMarkup, clearWhatIfPreview } from "./whatif.js";
 
 const VISIBLE_DECISION_COUNT = 24;
@@ -119,7 +120,7 @@ function renderOracleBanner(oracle) {
     return;
   }
   oracleBannerElement.innerHTML = `
-    <span class="oracle-tag">CP-SAT Optimal</span>
+    <span class="oracle-tag">CP-SAT reference</span>
     <span><strong>${formatNumber(oracle.fresh_on_time_pct)}%</strong> fresh · <strong>${formatNumber(oracle.food_wasted_units)}</strong> wasted</span>
   `;
 }
@@ -305,7 +306,8 @@ export function resetDecisionFeed() {
 export function updateDecisionFeed() {
   const decisions = appState.selectedData?.decision_events ?? [];
   const pastDecisions = decisions.filter((decision) => decision.time <= appState.simTime);
-  const filtered = filterDecisions(pastDecisions, appState.decisionFilter);
+  const pastIncidents = (appState.selectedData?.incident_events ?? []).filter(({ time }) => time <= appState.simTime);
+  const filtered = filterFeed({ decisions: pastDecisions, incidents: pastIncidents }, appState.decisionFilter);
   const selectedId = appState.selectedDecisionId;
   const signature = `${pastDecisions.length}:${filtered.length}:${appState.decisionFilter}:${selectedId}`;
 
@@ -319,7 +321,7 @@ export function updateDecisionFeed() {
     decisionFeedElement.innerHTML = filtered
       .slice(-VISIBLE_DECISION_COUNT)
       .reverse()
-      .map((d) => buildDecisionItem(d, d.id === selectedId))
+      .map((item) => (item.kind ? buildIncidentItem(item) : buildDecisionItem(item, item.id === selectedId)))
       .join("");
   }
 
@@ -335,6 +337,22 @@ export function updateDecisionFeed() {
     renderedInspectorKey = inspKey;
     renderDecisionInspector(inspected, { masked: isMasked });
   }
+}
+
+function filterFeed({ decisions, incidents }, filter) {
+  if (filter === "incidents") return incidents;
+  if (filter !== "all") return filterDecisions(decisions, filter);
+  return [...decisions, ...incidents].sort((first, second) => first.time - second.time);
+}
+
+function buildIncidentItem(incident) {
+  return `<li>
+    <button type="button" class="decision is-incident" data-order-id="${incident.order_id}" data-decision-id="${incident.decision_id}">
+      <time>${formatTime(incident.time)}</time>
+      <span class="decision-order">⚠ #${incident.order_id}</span>
+      <span class="decision-text rejected">${describeIncident(incident)}</span>
+    </button>
+  </li>`;
 }
 
 function filterDecisions(list, filter) {
@@ -387,13 +405,18 @@ function findHoldMinutes(decision) {
   return interval ? formatNumber(interval.end - interval.start) : "10";
 }
 
+function describeCandidateRisk(candidate) {
+  if (candidate.breakdown_risk === undefined) return "";
+  return ` · ${candidate.experience_years}y · ${candidate.vehicle} · ${(candidate.breakdown_risk * 100).toFixed(0)}% risk`;
+}
+
 function buildQListHtml(xai, whatIfResult = null) {
   const ctx = xai.context;
   const chosenSlot = whatIfResult ? whatIfResult.chosen_slot : xai.chosen_slot;
   const rows = [
     ...xai.candidates.map((c, idx) => ({
       label: `D${c.driver_id}${c.slot === 0 ? " (closest)" : ""}`,
-      meta: `${c.pickup_km}km · ${c.total_min}m`,
+      meta: `${c.pickup_km}km · ${c.total_min}m${describeCandidateRisk(c)}`,
       q: whatIfResult ? whatIfResult.q_values[idx] : c.q_value,
       delta: whatIfResult ? whatIfResult.q_deltas[idx] : null,
       chosen: chosenSlot === c.slot,

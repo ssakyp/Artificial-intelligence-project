@@ -9,11 +9,12 @@ import { getMapPalette } from "./palette.js";
 import { Icon, drawIcon } from "./icons.js";
 import {
   drawAiWinBeacon, drawCandidateRayLine, drawCandidateRayPill, drawCountdownRing,
-  drawDeclinedBadge, drawDriverLabel, drawDropoffPin, drawEventRipple, drawHeldBadge,
+  drawBreakdownBadge, drawConstructionZone, drawDeclinedBadge, drawDriverLabel, drawDropoffPin, drawEventRipple, drawHeldBadge,
   drawIdleDriver, drawMovingDriver, drawOffShiftDriver, drawRouteFlowParticles,
   drawThermalHeat, drawUrgentPulse, drawWhatIfHoldRing, snapToPixel,
 } from "./markers.js";
 import { formatTime } from "./format.js";
+import { TripOutcome, describeDriverProfile, isBrokenDown, listActiveZones, locateOrder } from "./conditions.js";
 
 export const OrderStatus = Object.freeze({
   Waiting: "waiting",
@@ -27,6 +28,7 @@ export const DriverState = Object.freeze({
   Idle: "idle",
   ToPickup: "driving to pickup",
   Delivering: "delivering",
+  BrokenDown: "broken down",
 });
 
 const DELIVERED_VISIBLE_MINUTES = 14;
@@ -42,6 +44,7 @@ const ORDER_HIT_RADIUS = 12;
 const DRIVER_HIT_RADIUS = 13;
 const HIGHLIGHT_RADIUS = 19;
 const FULL_TURN = Math.PI * 2;
+const KM_PER_LATITUDE_DEGREE = 111.32;
 
 export function drawPanel(canvas, { ctx, data, sideKey }) {
   const size = { w: canvas.clientWidth, h: canvas.clientHeight };
@@ -66,6 +69,7 @@ export function drawPanel(canvas, { ctx, data, sideKey }) {
   const movingDriverSnapshots = driverSnapshots.filter(isDriverMoving);
 
   drawMapBackground(ctx, view);
+  listActiveZones(data.conditions).forEach((zone) => drawZone(ctx, { view, zone }));
 
   // Optional Thermal Demand Heatmap layer
   if (appState.showHeatmap) {
@@ -152,6 +156,12 @@ export function drawPanel(canvas, { ctx, data, sideKey }) {
     });
   });
 
+  driverSnapshots
+    .filter((snapshot) => snapshot.state === DriverState.BrokenDown)
+    .forEach((snapshot) => {
+      drawBreakdownBadge(ctx, { center: snapToPixel(ctx, projectToScreen(view, snapshot.point)), palette });
+    });
+
   driverSnapshots.forEach((snapshot) => {
     if (activeRejections.has(snapshot.driver.id)) {
       const center = snapToPixel(ctx, projectToScreen(view, snapshot.point));
@@ -168,6 +178,12 @@ export function drawPanel(canvas, { ctx, data, sideKey }) {
 
   appState.hoverHitboxes[sideKey] = buildHitboxes(view, { orderSnapshots: visibleOrderSnapshots, driverSnapshots });
   return countPanelStats(data, orderSnapshots, driverSnapshots);
+}
+
+function drawZone(ctx, { view, zone }) {
+  const center = projectToScreen(view, zone);
+  const [, edgeY] = projectToScreen(view, { lat: zone.lat + zone.radius_km / KM_PER_LATITUDE_DEGREE, lon: zone.lon });
+  drawConstructionZone(ctx, { center, radius: Math.abs(center[1] - edgeY) });
 }
 
 function clearPanel(ctx, size, palette) {
@@ -246,7 +262,7 @@ function snapshotOrder(data, order) {
     expireTime,
     deliveryTime: outcome?.delivery_time,
     assignedDriverId: outcome?.driver_id ?? null,
-    point: { lat: order.p_lat, lon: order.p_lon },
+    point: locateOrder(data, order),
     status: resolveOrderStatus({ isDelivered, isSpoiled, isHeld }),
   };
 }
@@ -433,7 +449,7 @@ function snapshotDriver(data, { driver, sideKey }) {
   const simTime = appState.simTime;
   const isOnShift = simTime >= driver.avail_start && simTime <= driver.avail_end;
   const restingState = isOnShift ? DriverState.Idle : DriverState.OffShift;
-  const completedCount = data.trips.filter((t) => t.driver_id === driver.id && t.end_time <= simTime).length;
+  const completedCount = data.trips.filter((t) => t.driver_id === driver.id && t.end_time <= simTime && !isFailedTrip(t)).length;
   const latestTrip = data.trips.filter((trip) => trip.driver_id === driver.id && trip.start_time <= simTime).at(-1);
   const base = {
     entity: { kind: EntityKind.Driver, id: driver.id },
@@ -455,7 +471,12 @@ function snapshotDriver(data, { driver, sideKey }) {
       sideKey, trip: latestTrip, leg: TripLeg.ToDropoff, legStart: latestTrip.pickup_time, legEnd: latestTrip.end_time,
     });
   }
-  return { ...base, state: restingState, point: { lat: latestTrip.d_lat, lon: latestTrip.d_lon } };
+  const stoppedState = isBrokenDown(latestTrip) ? DriverState.BrokenDown : restingState;
+  return { ...base, state: stoppedState, point: { lat: latestTrip.d_lat, lon: latestTrip.d_lon } };
+}
+
+function isFailedTrip(trip) {
+  return trip.outcome === TripOutcome.Breakdown;
 }
 
 function snapshotMovingDriver(base, { sideKey, trip, leg, legStart, legEnd }) {
@@ -468,6 +489,10 @@ function snapshotMovingDriver(base, { sideKey, trip, leg, legStart, legEnd }) {
 
 function isDriverMoving(snapshot) {
   return snapshot.state === DriverState.ToPickup || snapshot.state === DriverState.Delivering;
+}
+
+function isDriverUnavailable(snapshot) {
+  return isDriverMoving(snapshot) || snapshot.state === DriverState.BrokenDown;
 }
 
 function pickDriverColor(state, palette) {
@@ -581,12 +606,13 @@ function describeOrder({ order, status, expireTime }) {
 
 function describeDriver({ driver, state, trip, completedCount }) {
   const job = trip ? `order #${trip.order_id} · ` : "";
+  const profile = driver.vehicle ? ` · ${describeDriverProfile(driver)}` : "";
   const shift = `${formatTime(driver.avail_start)}–${formatTime(driver.avail_end)}`;
   return {
     title: `Driver D${driver.id}`,
     tag: state,
     isFresh: false,
-    meta: `${job}cap ${driver.cap} · ${completedCount} done · click for history · ${shift}`,
+    meta: `${job}cap ${driver.cap} · ${completedCount} done · click for history · ${shift}${profile}`,
   };
 }
 
@@ -598,7 +624,7 @@ function countPanelStats(data, orderSnapshots, driverSnapshots) {
     freshDelivered: freshOrders.filter((snapshot) => snapshot.status === OrderStatus.Delivered).length,
     freshSpoiled: freshOrders.filter((snapshot) => snapshot.status === OrderStatus.Spoiled).length,
     waiting: orderSnapshots.filter(isOrderOpen).length,
-    busyDrivers: driverSnapshots.filter(isDriverMoving).length,
+    busyDrivers: driverSnapshots.filter(isDriverUnavailable).length,
     totalDrivers: driverSnapshots.length,
   };
 }

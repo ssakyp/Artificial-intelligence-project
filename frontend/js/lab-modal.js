@@ -1,3 +1,4 @@
+import { pickConditionSettings } from "./conditions.js";
 import { fetchBenchmark, fetchResearchData, streamLiveTraining } from "./api.js";
 import { appState } from "./state.js";
 
@@ -140,7 +141,7 @@ function syncArenaHeader() {
   const s = callbacks.getScenario?.();
   if (!s || !arenaScenarioPill) return;
   const capNote = Number(s.max_trips) > 0 ? ` · cap ${s.max_trips}/drv` : "";
-  arenaScenarioPill.textContent = `${s.orders} ord · ${s.drivers} drv · ${s.regime} · rej ${Math.round(Number(s.reject_prob) * 100)}% · pen ${s.fresh_penalty} · seed ${s.seed}${capNote}`;
+  arenaScenarioPill.textContent = `${s.orders} ord · ${s.drivers} drv · ${s.regime} · rej ${Math.round(Number(s.reject_prob) * 100)}% · pen ${s.fresh_penalty} · seed ${s.seed}${capNote} · ${s.mode}`;
 }
 
 async function runArenaBenchmark() {
@@ -162,6 +163,7 @@ async function runArenaBenchmark() {
       regime: scenario.regime,
       seed: Number(scenario.seed),
       max_trips: Number(scenario.max_trips ?? 0),
+      ...pickConditionSettings(scenario),
       with_cpsat: withCpsat,
     });
     lastArenaSignature = JSON.stringify(scenario);
@@ -177,7 +179,7 @@ async function runArenaBenchmark() {
 function renderArenaResults({ oracle, rows, total_ms }) {
   const oracleBanner = oracle
     ? `<div class="arena-oracle-card">
-         <span class="oracle-tag">CP-SAT Optimal Upper Bound</span>
+         <span class="oracle-tag">CP-SAT offline reference</span>
          <div class="arena-oracle-metrics">
            <span><strong>${oracle.fresh_on_time_pct.toFixed(1)}%</strong> fresh</span>
            <span><strong>${oracle.food_wasted_units.toFixed(0)}</strong> wasted</span>
@@ -250,7 +252,10 @@ function startLiveTraining() {
   if (!trainForm) return;
   stopLiveTraining();
 
-  const params = Object.fromEntries(new FormData(trainForm).entries());
+  const params = {
+    ...Object.fromEntries(new FormData(trainForm).entries()),
+    ...pickConditionSettings(callbacks.getScenario()),
+  };
   trainHistory = [];
   trainBaselineNearest = null;
   trainTotalEps = Number(params.episodes) || 60;
@@ -393,9 +398,30 @@ async function loadAndRenderResearch() {
   }
 }
 
+function buildRealisticCards(rows) {
+  return ["ideal", "realistic"]
+    .map((mode) => {
+      const bars = rows.filter((row) => row.n_orders === 100 && row.mode === mode).map(buildRealisticBar).join("");
+      const title = mode === "ideal" ? "Ideal Conditions" : "Realistic Conditions";
+      return bars === "" ? "" : `<div class="res-subcard"><h4>${title} (100 ord · 30 seeds)</h4>${bars}</div>`;
+    })
+    .join("");
+}
+
+function buildRealisticBar({ policy, fresh_on_time_pct_mean: freshPercent }) {
+  const barClass = policy === "Nearest Driver" ? "is-heur" : "is-rl";
+  return `
+    <div class="res-bar-row">
+      <span class="res-bar-name">${policy}</span>
+      <span class="res-bar-track"><span class="res-bar-fill ${barClass}" style="width: ${freshPercent}%"></span></span>
+      <strong class="mono">${freshPercent.toFixed(1)}%</strong>
+    </div>
+  `;
+}
+
 function renderResearchView() {
   if (!researchCache || !researchBody) return;
-  const { training_curves: curves, summary_30_seeds: s30, summary_regimes: sReg, summary_ablation: sAbl } = researchCache;
+  const { training_curves: curves, summary_30_seeds: s30, summary_regimes: sReg, summary_ablation: sAbl, summary_realistic: realisticRows } = researchCache;
 
   const curveSpecs = [
     { key: "dqn_100", label: "Pair-Scoring DQN (100 ord)", color: "#ff7b5c" },
@@ -509,6 +535,7 @@ function renderResearchView() {
 
     <div class="res-grid-3">${scaleCards}</div>
     <div class="res-grid-2">${regimeHtml}</div>
+    <div class="res-grid-2">${buildRealisticCards(realisticRows)}</div>
     ${ablationHtml}
   `;
 }

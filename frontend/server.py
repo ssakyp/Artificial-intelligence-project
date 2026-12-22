@@ -22,7 +22,6 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 import numpy as np
-import torch
 
 # Ensure project root is on sys.path
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -32,9 +31,17 @@ if ROOT_DIR not in sys.path:
 from agents.dqn import DQNAgent
 from agents.q_learning import TabularQLearningAgent
 from baselines.heuristics import get_baseline_policy
+from env.conditions import (
+    BREAKDOWN_REPAIR_MIN,
+    TRAFFIC_SLOWDOWN,
+    ConditionSettings,
+    DayConditions,
+    TripOutcome,
+    Weather,
+)
 from env.cpsat_oracle import solve_cpsat_oracle
 from env.data_loader import resource_path
-from env.food_rescue_env import FoodRescueEnv
+from env.food_rescue_env import BASE_PAIR_FEATURES, FoodRescueEnv, TripLog
 from frontend.map_tiles import TileCache, TileCoordinate, TileUnavailableError
 from frontend.road_routes import RoadRouter, RoutingUnavailableError, parse_trips
 
@@ -55,9 +62,9 @@ ROUTES_ENDPOINT = "/api/routes"
 
 BASELINE_POLICY = "nearest"
 ALLOWED_POLICIES = frozenset(
-    {"dqn", "dqn_no_fresh", "dqn_no_spoil", "q_learning", "nearest", "fcfs", "random", "live_trained"}
+    {"dqn", "dqn_original", "dqn_no_fresh", "dqn_no_spoil", "q_learning", "nearest", "fcfs", "random", "live_trained"}
 )
-DQN_POLICIES = frozenset({"dqn", "dqn_no_fresh", "dqn_no_spoil"})
+DQN_POLICIES = frozenset({"dqn", "dqn_original", "dqn_no_fresh", "dqn_no_spoil"})
 
 ROUTE_CACHE_PATH = Path(ROOT_DIR) / ".cache" / "road_routes.json"
 _ROAD_ROUTER = RoadRouter(ROUTE_CACHE_PATH)
@@ -66,6 +73,90 @@ TILE_CACHE_DIR = Path(ROOT_DIR) / ".cache" / "tiles"
 TILE_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
 _TILE_CACHE = TileCache(TILE_CACHE_DIR)
 MAX_CPSAT_ORDERS = 100
+IDEAL_MODE = "ideal"
+REALISTIC_MODE = "realistic"
+AUTO_WEATHER = "auto"
+CONDITION_FIELD_PREFIX = "cond_"
+CPSAT_IDEAL_ONLY = {"skipped": True, "reason": "CP-SAT is available in ideal conditions only."}
+
+
+def _parse_conditions(fields: Mapping[str, object]) -> ConditionSettings | None:
+    mode = str(fields.get("mode", IDEAL_MODE)).lower()
+    if mode == IDEAL_MODE:
+        return None
+    if mode != REALISTIC_MODE:
+        raise ValueError(f"unknown mode '{mode}'")
+    weather = str(fields.get("weather", AUTO_WEATHER)).lower()
+    enabled = {
+        name: str(fields.get(f"{CONDITION_FIELD_PREFIX}{name}", "1")).lower() in ("1", "true", "on")
+        for name in ConditionSettings.names()
+    }
+    return ConditionSettings(
+        **enabled, forced_weather=None if weather == AUTO_WEATHER else Weather(weather)
+    )
+
+
+def _match_conditions_to_policy(
+    policy: object, conditions: ConditionSettings | None
+) -> ConditionSettings | None:
+    needs_condition_features = getattr(policy, "pair_feat_dim", BASE_PAIR_FEATURES) > BASE_PAIR_FEATURES
+    return ConditionSettings.only() if conditions is None and needs_condition_features else conditions
+
+
+def _describe_day(day: DayConditions | None) -> Dict[str, object] | None:
+    if day is None:
+        return None
+    return {
+        "enabled": list(day.settings.enabled_names()),
+        "weather": [
+            {"start": block.start, "end": block.end, "kind": block.weather.value}
+            for block in day.weather_blocks
+        ],
+        "zones": [
+            {
+                "lat": zone.lat,
+                "lon": zone.lon,
+                "radius_km": round(zone.radius_km, 2),
+                "start": zone.start,
+                "end": zone.end,
+            }
+            for zone in day.zones
+        ],
+    }
+
+
+def _describe_driver_profile(day: DayConditions | None, driver_id: int) -> Dict[str, object]:
+    if day is None:
+        return {}
+    profile = day.profiles[driver_id]
+    return {
+        "experience_years": profile.experience_years,
+        "vehicle": profile.vehicle.value,
+        "starting_fuel_km": round(profile.starting_fuel_km),
+    }
+
+
+def _list_trip_incidents(trip: TripLog, decision_id: int) -> List[Dict[str, object]]:
+    departed_pickup = trip.pickup_time if trip.pickup_time is not None else trip.end_time
+    candidates = (
+        ("refuel", trip.start_time, trip.refuel_min),
+        ("pickup_delay", departed_pickup - trip.incidents.pickup_delay_min, trip.incidents.pickup_delay_min),
+        ("police", departed_pickup, trip.incidents.police_min),
+        ("breakdown", trip.end_time, BREAKDOWN_REPAIR_MIN if trip.outcome is TripOutcome.BREAKDOWN else 0),
+        ("late", trip.end_time, 1 if trip.outcome is TripOutcome.LATE else 0),
+    )
+    return [
+        {
+            "kind": kind,
+            "time": time_min,
+            "minutes": minutes,
+            "driver_id": trip.driver_id,
+            "order_id": trip.order_id,
+            "decision_id": decision_id,
+        }
+        for kind, time_min, minutes in candidates
+        if minutes > 0
+    ]
 
 
 def _compute_gini(values: List[int | float]) -> float:
@@ -81,13 +172,14 @@ def _compute_gini(values: List[int | float]) -> float:
     return round(float((2.0 * np.sum(idx * arr)) / (n * total) - (n + 1.0) / n), 3)
 
 
-def _load_dqn(orders: int, variant: str = "dqn") -> DQNAgent:
+def _load_dqn(orders: int, variant: str = "dqn", conditions: ConditionSettings | None = None) -> DQNAgent:
     if variant == "dqn_no_fresh":
         ckpt_name = "dqn_100_no_fresh_feat.pt"
     elif variant == "dqn_no_spoil":
         ckpt_name = "dqn_100_no_spoil_pen.pt"
     else:
-        ckpt_name = "dqn_500.pt" if orders >= 300 else "dqn_100.pt"
+        original_name = "dqn_500.pt" if orders >= 300 else "dqn_100.pt"
+        ckpt_name = "dqn_realistic.pt" if variant == "dqn" and conditions is not None else original_name
     with _MODEL_LOCK:
         if ckpt_name not in _MODEL_CACHE:
             _MODEL_CACHE[ckpt_name] = DQNAgent.load(resource_path(os.path.join("checkpoints", ckpt_name)))
@@ -103,11 +195,13 @@ def _load_q_table() -> TabularQLearningAgent:
         return _MODEL_CACHE["q_table"]
 
 
-def _resolve_policy(policy_name: str, orders: int, seed: int) -> Tuple[Any, str, bool]:
+def _resolve_policy(
+    policy_name: str, orders: int, seed: int, conditions: ConditionSettings | None = None
+) -> Tuple[Any, str, bool]:
     """Return (policy_object, inference_method, include_freshness_feature)."""
     if policy_name in DQN_POLICIES:
         inc_fresh = policy_name != "dqn_no_fresh"
-        return _load_dqn(orders, policy_name), "dqn", inc_fresh
+        return _load_dqn(orders, policy_name, conditions), "dqn", inc_fresh
     if policy_name == "q_learning":
         return _load_q_table(), "q_learning", True
     if policy_name == "live_trained":
@@ -134,10 +228,7 @@ def _eval_q_values(
     discrete_state: Optional[Dict[str, int]] = None
 
     if method == "dqn":
-        with torch.no_grad():
-            pf = torch.tensor(pair_features, dtype=torch.float32, device=policy.device).unsqueeze(0)
-            gf = torch.tensor(global_features, dtype=torch.float32, device=policy.device).unsqueeze(0)
-            q_vals_arr = policy.policy_net(pf, gf).squeeze(0).cpu().numpy().astype(np.float64)
+        q_vals_arr = policy.q_values(pair_features, global_features).astype(np.float64)
     elif method == "q_learning":
         obs = {
             "pair_features": pair_features,
@@ -231,6 +322,15 @@ def _select_action_with_xai(
     candidates: List[Dict[str, Any]] = []
     for slot, (d_idx, pickup_km, total_min) in enumerate(env.current_candidates):
         ds = env.driver_states[d_idx]
+        condition_details = (
+            {
+                "breakdown_risk": round(env.plan_trip(ds, order).breakdown_risk, 3),
+                "fuel_km": round(ds.fuel_km),
+                **_describe_driver_profile(env.day, ds.driver.driver_id),
+            }
+            if env.day is not None
+            else {}
+        )
         candidates.append(
             {
                 "slot": slot,
@@ -241,6 +341,7 @@ def _select_action_with_xai(
                 "lon": ds.lon,
                 "cap": ds.driver.capacity,
                 "q_value": round(float(q_vals_arr[slot]), 3) if q_vals_arr is not None else None,
+                **condition_details,
             }
         )
 
@@ -288,8 +389,9 @@ def _simulate_trace(
     regime: str,
     seed: int,
     max_trips: int = 0,
+    conditions: ConditionSettings | None = None,
 ) -> Dict[str, Any]:
-    policy, method, include_freshness_feature = _resolve_policy(policy_name, orders, seed)
+    policy, method, include_freshness_feature = _resolve_policy(policy_name, orders, seed, conditions)
     env = FoodRescueEnv(
         n_orders=orders,
         n_drivers=drivers,
@@ -300,8 +402,10 @@ def _simulate_trace(
         seed=seed,
         include_freshness_feature=include_freshness_feature,
         max_trips_per_driver=max_trips,
+        conditions=_match_conditions_to_policy(policy, conditions),
     )
     obs, _ = env.reset(seed=seed)
+    shown_day = env.day if conditions is not None else None
 
     orders_meta = [
         {
@@ -325,6 +429,7 @@ def _simulate_trace(
             "s_lon": d.start_lon,
             "avail_start": d.avail_start,
             "avail_end": d.avail_end,
+            **_describe_driver_profile(shown_day, d.driver_id),
         }
         for d in env.drivers
     ]
@@ -337,8 +442,7 @@ def _simulate_trace(
         "fresh": {"nearest": 0, "alt_driver": 0, "defer": 0, "rejected": 0},
         "non_fresh": {"nearest": 0, "alt_driver": 0, "defer": 0, "rejected": 0},
     }
-    prev_assigned = {ds.driver.driver_id: 0 for ds in env.driver_states}
-    prev_locs = {ds.driver.driver_id: (ds.lat, ds.lon) for ds in env.driver_states}
+    incident_events: List[Dict[str, object]] = []
 
     done = False
     decision_seq = 0
@@ -364,39 +468,31 @@ def _simulate_trace(
         done = term or trunc
 
         dispatched_order = None
-        for ds in env.driver_states:
-            did = ds.driver.driver_id
-            if ds.assigned_orders > prev_assigned[did]:
-                for rec in env.order_records:
-                    if (
-                        rec.status == "delivered"
-                        and rec.assigned_driver_id == did
-                        and rec.pickup_time is not None
-                        and rec.pickup_time >= t_now
-                    ):
-                        if not any(tr["order_id"] == rec.order.order_id for tr in trips):
-                            start_lat, start_lon = prev_locs[did]
-                            trips.append(
-                                {
-                                    "driver_id": did,
-                                    "order_id": rec.order.order_id,
-                                    "fresh": rec.order.perishable,
-                                    "qty": rec.order.quantity,
-                                    "start_time": t_now,
-                                    "pickup_time": rec.pickup_time,
-                                    "end_time": rec.delivery_time,
-                                    "s_lat": start_lat,
-                                    "s_lon": start_lon,
-                                    "p_lat": rec.order.p_lat,
-                                    "p_lon": rec.order.p_lon,
-                                    "d_lat": rec.order.d_lat,
-                                    "d_lon": rec.order.d_lon,
-                                }
-                            )
-                            dispatched_order = rec.order.order_id
-                            break
-                prev_assigned[did] = ds.assigned_orders
-                prev_locs[did] = (ds.lat, ds.lon)
+        if len(env.trip_log) > len(trips):
+            trip = env.trip_log[-1]
+            dispatched_order = trip.order_id
+            pickup = trip.pickup if trip.pickup_time is not None else trip.end
+            trips.append(
+                {
+                    "trip_id": len(trips),
+                    "driver_id": trip.driver_id,
+                    "order_id": trip.order_id,
+                    "fresh": curr_rec.order.perishable,
+                    "qty": curr_rec.order.quantity,
+                    "start_time": trip.start_time,
+                    "pickup_time": trip.pickup_time if trip.pickup_time is not None else trip.end_time,
+                    "end_time": trip.end_time,
+                    "s_lat": trip.start[0],
+                    "s_lon": trip.start[1],
+                    "p_lat": pickup[0],
+                    "p_lon": pickup[1],
+                    "d_lat": trip.end[0],
+                    "d_lon": trip.end[1],
+                    "outcome": trip.outcome.value,
+                    "has_picked_up": trip.pickup_time is not None,
+                }
+            )
+            incident_events.extend(_list_trip_incidents(trip, decision_seq))
 
         if curr_rec is not None:
             bucket_key = "fresh" if curr_rec.order.perishable else "non_fresh"
@@ -449,7 +545,9 @@ def _simulate_trace(
             "delivery_time": rec.delivery_time,
             "driver_id": rec.assigned_driver_id,
             "deadline": rec.order.deadline,
-            "expire_time": rec.order.deadline - rec.order.trip_minutes + 1,
+            "expire_time": rec.order.deadline
+            if rec.delivery_time is not None and rec.delivery_time > rec.order.deadline
+            else rec.order.deadline - rec.order.trip_minutes + 1,
         }
         for rec in env.order_records
     }
@@ -489,6 +587,8 @@ def _simulate_trace(
         "outcomes": order_outcomes,
         "wait_intervals": wait_intervals,
         "rejection_events": rejection_events,
+        "incident_events": sorted(incident_events, key=lambda event: event["time"]),
+        "conditions": _describe_day(shown_day),
         "decision_events": decision_events,
         "action_breakdown": action_breakdown,
         "driver_workload": driver_workload,
@@ -505,10 +605,11 @@ def _run_fast_eval(
     regime: str,
     seed: int,
     max_trips: int = 0,
+    conditions: ConditionSettings | None = None,
 ) -> Dict[str, Any]:
     """Fast episode rollout for the All-Policy Arena (no trace/XAI overhead)."""
     t0 = time.perf_counter()
-    policy, method, inc_fresh = _resolve_policy(policy_name, orders, seed)
+    policy, method, inc_fresh = _resolve_policy(policy_name, orders, seed, conditions)
     env = FoodRescueEnv(
         n_orders=orders,
         n_drivers=drivers,
@@ -519,6 +620,7 @@ def _run_fast_eval(
         seed=seed,
         include_freshness_feature=inc_fresh,
         max_trips_per_driver=max_trips,
+        conditions=_match_conditions_to_policy(policy, conditions),
     )
     obs, _ = env.reset(seed=seed)
     done = False
@@ -556,7 +658,10 @@ def _compute_whatif(body: Dict[str, Any]) -> Dict[str, Any]:
     if not isinstance(snap, dict):
         raise ValueError("Missing obs_snapshot for counterfactual inference.")
 
-    policy, method, inc_fresh = _resolve_policy(policy_name, orders, seed=42)
+    has_condition_features = len(snap["pair_features"][0]) > BASE_PAIR_FEATURES
+    policy, method, inc_fresh = _resolve_policy(
+        policy_name, orders, seed=42, conditions=ConditionSettings() if has_condition_features else None
+    )
     if method not in ("dqn", "q_learning"):
         raise ValueError("Counterfactual Q-value lab is available for DQN and Tabular Q-Learning.")
 
@@ -592,6 +697,8 @@ def _compute_whatif(body: Dict[str, Any]) -> Dict[str, Any]:
         mod_pf[slot, 0] = float(np.clip(orig_pf[slot, 0] * dist_scale, 0.0, 2.0))
         mod_pf[slot, 2] = float(np.clip((orig_pf[slot, 2] * 60.0 + slack_delta_min) / 60.0, 0.0, 3.0))
         mod_pf[slot, 3] = fresh_feat_val
+    if has_condition_features and is_rush != bool(snap.get("is_rush", False)):
+        mod_gf[7] = TRAFFIC_SLOWDOWN * 2.0 if is_rush else 0.0
 
     new_action, new_q, new_discrete, new_margin = _eval_q_values(method, policy, mod_pf, mod_gf, mask, k)
 
@@ -652,6 +759,8 @@ def _load_research_bundle() -> Dict[str, Any]:
         "summary_30_seeds": _read_csv_rows(results_dir / "summary_30_seeds.csv"),
         "summary_regimes": _read_csv_rows(results_dir / "summary_regimes.csv"),
         "summary_ablation": _read_csv_rows(results_dir / "summary_ablation.csv"),
+        "summary_realistic": _read_csv_rows(results_dir / "summary_realistic.csv"),
+        "summary_condition_off": _read_csv_rows(results_dir / "summary_condition_off.csv"),
     }
     return _RESEARCH_CACHE
 
@@ -681,6 +790,7 @@ def _parse_simulation_settings(query: Dict[str, List[str]]) -> Dict[str, Any]:
         "regime": read("regime", "mixed"),
         "seed": int(read("seed", "42")),
         "max_trips": max(0, min(50, int(read("max_trips", "0")))),
+        "conditions": _parse_conditions({name: values[0] for name, values in query.items()}),
     }
 
 
@@ -760,13 +870,16 @@ class DispatchHandler(SimpleHTTPRequestHandler):
             "regime": settings["regime"],
             "seed": settings["seed"],
             "max_trips": settings["max_trips"],
+            "conditions": settings["conditions"],
         }
         try:
             selected = _simulate_trace(policy_name=settings["policy_name"], **sim_args)
             baseline = _simulate_trace(policy_name=settings["baseline_name"], **sim_args)
             oracle: Optional[Dict[str, Any]] = None
             if settings["with_cpsat"]:
-                if settings["orders"] <= MAX_CPSAT_ORDERS:
+                if settings["conditions"] is not None:
+                    oracle = CPSAT_IDEAL_ONLY
+                elif settings["orders"] <= MAX_CPSAT_ORDERS:
                     oracle = solve_cpsat_oracle(
                         n_orders=settings["orders"],
                         n_drivers=settings["drivers"],
@@ -834,6 +947,7 @@ class DispatchHandler(SimpleHTTPRequestHandler):
             regime = read("regime", "mixed")
             seed = int(read("seed", "1002"))
             max_trips = max(0, min(50, int(read("max_trips", "0"))))
+            conditions = _parse_conditions({name: values[0] for name, values in query.items()})
         except ValueError as error:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
             return
@@ -855,6 +969,7 @@ class DispatchHandler(SimpleHTTPRequestHandler):
             regime=regime,
             seed=seed,
             max_trips=max_trips,
+            conditions=conditions,
         )
 
         if not self._send_sse(
@@ -884,12 +999,19 @@ class DispatchHandler(SimpleHTTPRequestHandler):
             regime=regime,
             seed=seed,
             max_trips_per_driver=max_trips,
+            conditions=conditions,
         )
 
         if algo == "dqn":
             # Tune decay so epsilon reaches ~0.06 cleanly across the chosen episode budget
             decay = float(np.clip(0.06 ** (1.0 / max(10, episodes - 5)), 0.85, 0.99))
-            agent: Any = DQNAgent(k=k, epsilon_decay=decay, seed=seed)
+            agent: Any = DQNAgent(
+                k=k,
+                pair_feat_dim=env.pair_feat_dim,
+                global_feat_dim=env.global_feat_dim,
+                epsilon_decay=decay,
+                seed=seed,
+            )
             emit_every = 1
         else:
             decay = float(np.clip(0.05 ** (1.0 / max(20, episodes - 15)), 0.94, 0.996))
@@ -1045,6 +1167,7 @@ class DispatchHandler(SimpleHTTPRequestHandler):
             seed = int(body.get("seed", 1002))
             max_trips = max(0, min(50, int(body.get("max_trips", 0))))
             with_cpsat = bool(body.get("with_cpsat", True))
+            conditions = _parse_conditions(body)
         except (TypeError, ValueError) as error:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
             return
@@ -1052,6 +1175,7 @@ class DispatchHandler(SimpleHTTPRequestHandler):
         t0 = time.perf_counter()
         policy_specs = [
             ("dqn", "Pair-Scoring DQN", "rl"),
+            *([("dqn_original", "DQN (trained on ideal)", "rl")] if conditions is not None else []),
             ("q_learning", "Tabular Q-Learning", "rl"),
             ("dqn_no_fresh", "DQN (No Fresh Feat)", "ablation"),
             ("dqn_no_spoil", "DQN (No Spoil Pen)", "ablation"),
@@ -1065,7 +1189,7 @@ class DispatchHandler(SimpleHTTPRequestHandler):
             policy_specs.insert(0, ("live_trained", live_meta["label"], "live"))
 
         oracle: Optional[Dict[str, Any]] = None
-        if with_cpsat and orders <= MAX_CPSAT_ORDERS:
+        if with_cpsat and conditions is None and orders <= MAX_CPSAT_ORDERS:
             try:
                 oracle = solve_cpsat_oracle(
                     n_orders=orders,
@@ -1093,6 +1217,7 @@ class DispatchHandler(SimpleHTTPRequestHandler):
                     regime=regime,
                     seed=seed,
                     max_trips=max_trips,
+                    conditions=conditions,
                 )
                 gap = None
                 if oracle_units and oracle_units > 0:

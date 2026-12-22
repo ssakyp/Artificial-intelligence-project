@@ -20,9 +20,14 @@ import {
 import { attachLabModal, closeLabModal, isLabModalOpen, openLabModal } from "./lab-modal.js";
 import { attachChallengeMode, buildChallengeQuestions, exitChallenge, isChallengeActive, startChallenge } from "./challenge.js";
 import { clearWhatIfPreview } from "./whatif.js";
+import {
+  CONDITION_SETTING_NAMES, DEFAULT_CONDITION_SETTINGS, ScenarioMode, describeDriverProfile, describeWeatherAt,
+  isBrokenDown, listActiveZones, renderConditionsPanel, syncConditionOptions,
+} from "./conditions.js";
 
 const POLICY_NAMES = {
   dqn: { full: "Pair-Scoring DQN", short: "DQN" },
+  dqn_original: { full: "DQN (trained on ideal)", short: "Ideal DQN" },
   dqn_no_fresh: { full: "DQN (No Fresh Feat)", short: "DQN-NF" },
   dqn_no_spoil: { full: "DQN (No Spoil Pen)", short: "DQN-NP" },
   q_learning: { full: "Tabular Q-learning", short: "Q-learning" },
@@ -33,6 +38,15 @@ const POLICY_NAMES = {
 };
 
 const DEMO_PRESETS = Object.freeze({
+  realistic_day: {
+    policy: "dqn", baseline: "nearest", orders: "100", drivers: "20", regime: "mixed", mode: ScenarioMode.Realistic,
+    k: "5", reject_prob: "0.1", fresh_penalty: "-15", seed: "1002", max_trips: "0", with_cpsat: "0",
+  },
+  snowstorm: {
+    policy: "dqn", baseline: "nearest", orders: "100", drivers: "20", regime: "busy", mode: ScenarioMode.Realistic,
+    weather: "snow",
+    k: "5", reject_prob: "0.1", fresh_penalty: "-15", seed: "1002", max_trips: "0", with_cpsat: "0",
+  },
   busy_rush: {
     policy: "dqn", baseline: "nearest", orders: "100", drivers: "20", regime: "busy",
     k: "5", reject_prob: "0.1", fresh_penalty: "-15", seed: "1002", max_trips: "0", with_cpsat: "1",
@@ -61,6 +75,7 @@ const DEMO_PRESETS = Object.freeze({
 
 const SCENARIO_FIELDS = Object.freeze([
   "policy", "baseline", "orders", "drivers", "k", "seed", "fresh_penalty", "reject_prob", "regime", "max_trips", "with_cpsat",
+  ...CONDITION_SETTING_NAMES,
 ]);
 const THEME_STORAGE_KEY = "food-rescue-theme";
 
@@ -269,12 +284,13 @@ function attachPresets() {
     if (!btn) return;
     const preset = DEMO_PRESETS[btn.dataset.preset];
     if (!preset) return;
-    Object.entries(preset).forEach(([name, value]) => {
+    Object.entries({ ...DEFAULT_CONDITION_SETTINGS, ...preset }).forEach(([name, value]) => {
       const field = elements.form.elements[name];
       if (!field) return;
       if (field.type === "checkbox") field.checked = value === "1";
       else field.value = value;
     });
+    syncConditionOptions(elements.form);
     markActivePreset(btn.dataset.preset);
     void runScenario();
   });
@@ -627,6 +643,8 @@ function showCopyFeedback(label) {
 }
 
 function attachScenarioForm() {
+  syncConditionOptions(elements.form);
+  elements.form.addEventListener("input", () => syncConditionOptions(elements.form));
   elements.form.addEventListener("submit", (evt) => {
     evt.preventDefault();
     void runScenario();
@@ -683,7 +701,7 @@ function describeRun(scenario) {
   const policyName = POLICY_NAMES[scenario.policy]?.short ?? scenario.policy;
   const baselineName = POLICY_NAMES[scenario.baseline]?.short ?? scenario.baseline;
   const cpsatNote = scenario.with_cpsat === "1" ? " + CP-SAT" : "";
-  return `${policyName} vs. ${baselineName}${cpsatNote} · ${scenario.orders} orders · ${scenario.drivers} drivers`;
+  return `${policyName} vs. ${baselineName}${cpsatNote} · ${scenario.mode} · ${scenario.orders} orders · ${scenario.drivers} drivers`;
 }
 
 function showRunFinished() {
@@ -729,6 +747,7 @@ function applySimulation({ selected, baseline, oracle = null, live_agent = null 
     selected,
     baseline,
   });
+  renderConditionsPanel({ policyName, baselineName, selected, baseline });
   renderDeliveryChart({ policyName, baselineName, selected, baseline, oracle });
   resetDecisionFeed();
   resetCamera();
@@ -987,10 +1006,18 @@ function syncMdpHud(policyStats) {
   hud.innerHTML = `
     <span class="mdp-tag${rush ? " is-rush" : ""}">${rush ? "🔥 Rush" : "Off-peak"}</span>
     <span class="mdp-sep">·</span>
+    ${buildConditionTags(data.conditions)}
     <span><strong>${freeDrivers}/${policyStats.totalDrivers}</strong> free</span>
     <span class="mdp-sep">·</span>
     <span><strong>${deferPct}%</strong> held</span>
   `;
+}
+
+function buildConditionTags(conditions) {
+  if (!conditions) return "";
+  const zoneCount = listActiveZones(conditions).length;
+  const zoneTag = zoneCount > 0 ? `<span>🚧 ${zoneCount}</span><span class="mdp-sep">·</span>` : "";
+  return `<span>${describeWeatherAt(conditions, appState.simTime)}</span><span class="mdp-sep">·</span>${zoneTag}`;
 }
 
 function syncLiveAdvantage(statsBySide) {
@@ -1042,7 +1069,7 @@ function syncDriverHud() {
   const doneTrips = allDriverTrips.filter((t) => t.end_time <= appState.simTime);
   const activeTrip = allDriverTrips.find((t) => t.start_time <= appState.simTime && t.end_time > appState.simTime);
   const wl = (data.driver_workload ?? []).find((w) => w.driver_id === driver.id);
-  const statusText = activeTrip
+  const statusText = doneTrips.some(isBrokenDown) ? "Broken down" : activeTrip
     ? (appState.simTime < activeTrip.pickup_time ? "To pickup" : "Delivering")
     : (appState.simTime >= driver.avail_start && appState.simTime <= driver.avail_end ? "Idle" : "Off shift");
 
@@ -1072,6 +1099,7 @@ function syncDriverHud() {
       <span>Shift ${formatTime(driver.avail_start)}–${formatTime(driver.avail_end)}</span>
       <span>${shiftPct}% elapsed</span>
     </div>
+    ${driver.vehicle ? `<div class="hud-shift-row"><span>${describeDriverProfile(driver)}</span></div>` : ""}
     <div class="hud-shift-track"><span class="hud-shift-fill" style="width: ${shiftPct}%"></span></div>
     <div class="hud-stats">
       <div class="hud-stat"><strong>${doneTrips.length}/${wl?.orders ?? doneTrips.length}</strong><span>Trips</span></div>

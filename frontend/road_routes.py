@@ -49,7 +49,7 @@ class Coordinate:
 
 @dataclass(frozen=True)
 class Trip:
-    order_id: int
+    trip_id: int
     start: Coordinate
     pickup: Coordinate
     dropoff: Coordinate
@@ -84,7 +84,7 @@ class RoadRouter:
                 if uncached_trips:
                     self._write_cache()
             return {
-                trip.order_id: {
+                trip.trip_id: {
                     "to_pickup": self._leg_cache[trip.to_pickup_key],
                     "to_dropoff": self._leg_cache[trip.to_dropoff_key],
                 }
@@ -151,7 +151,7 @@ def parse_trips(raw_trips: Sequence[RawTrip]) -> list[Trip]:
     try:
         return [
             Trip(
-                order_id=int(raw["order_id"]),
+                trip_id=int(raw["trip_id"]),
                 start=Coordinate(float(raw["s_lat"]), float(raw["s_lon"])),
                 pickup=Coordinate(float(raw["p_lat"]), float(raw["p_lon"])),
                 dropoff=Coordinate(float(raw["d_lat"]), float(raw["d_lon"])),

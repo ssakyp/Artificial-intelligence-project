@@ -84,8 +84,8 @@ async function fetchRoadPaths(trips) {
   const body = await response.json();
   if (!response.ok) throw new Error(body.error ?? response.statusText);
   return trips
-    .filter((trip) => body.routes[trip.order_id])
-    .map((trip) => [trip.order_id, buildTripPaths(trip, body.routes[trip.order_id])]);
+    .filter((trip) => body.routes[trip.trip_id])
+    .map((trip) => [trip.trip_id, buildTripPaths(trip, body.routes[trip.trip_id])]);
 }
 
 async function requestRoutes(trips) {
@@ -114,5 +114,5 @@ function finishLoading(status) {
 }
 
 export function getLegPath(sideKey, { trip, leg }) {
-  return roadPathsBySide[sideKey].get(trip.order_id)?.[leg] ?? buildStraightPath(trip, leg);
+  return roadPathsBySide[sideKey].get(trip.trip_id)?.[leg] ?? buildStraightPath(trip, leg);
 }

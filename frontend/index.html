@@ -60,6 +60,14 @@
               <h2>1-Click Demos</h2>
             </div>
             <div id="presetBar" class="preset-grid" role="group" aria-label="Quick defense demos">
+              <button type="button" class="preset-card" data-preset="realistic_day">
+                <span class="preset-title">Realistic Day</span>
+                <span class="preset-sub">All 11 conditions on</span>
+              </button>
+              <button type="button" class="preset-card" data-preset="snowstorm">
+                <span class="preset-title">Snowstorm</span>
+                <span class="preset-sub">Snow all day · busy rush</span>
+              </button>
               <button type="button" class="preset-card" data-preset="busy_rush">
                 <span class="preset-title">Busy Rush</span>
                 <span class="preset-sub">DQN vs Nearest · CP-SAT</span>
@@ -98,6 +106,7 @@
                 <div class="select-wrap">
                   <select id="policy" name="policy">
                     <option value="dqn" selected>Pair-Scoring DQN</option>
+                    <option value="dqn_original">DQN (trained on ideal)</option>
                     <option value="q_learning">Tabular Q-learning</option>
                     <option value="dqn_no_fresh">DQN (No Fresh Feat)</option>
                     <option value="dqn_no_spoil">DQN (No Spoil Pen)</option>
@@ -116,6 +125,7 @@
                     <option value="dqn">Pair-Scoring DQN</option>
                     <option value="dqn_no_spoil">DQN (No Spoil Pen)</option>
                     <option value="dqn_no_fresh">DQN (No Fresh Feat)</option>
+                    <option value="dqn_original">DQN (trained on ideal)</option>
                     <option value="q_learning">Tabular Q-learning</option>
                     <option value="fcfs">FCFS</option>
                     <option value="random">Random</option>
@@ -148,11 +158,53 @@
 
             <label class="toggle-row oracle-toggle">
               <span class="toggle-copy">
-                <strong>CP-SAT Upper Bound</strong>
-                <small>Optimal benchmark (≤100 orders)</small>
+                <strong>CP-SAT Reference</strong>
+                <small>Offline plan, ideal conditions (≤100 orders)</small>
               </span>
               <input id="with_cpsat" name="with_cpsat" type="checkbox" role="switch" />
             </label>
+          </div>
+
+          <div class="panel-card">
+            <div class="card-head">
+              <h2>Conditions</h2>
+            </div>
+            <div class="field">
+              <label for="mode">Delivery conditions</label>
+              <div class="select-wrap">
+                <select id="mode" name="mode">
+                  <option value="ideal" selected>Ideal</option>
+                  <option value="realistic">Realistic</option>
+                </select>
+              </div>
+            </div>
+            <div id="conditionOptions" class="condition-options" hidden>
+              <div class="field">
+                <label for="weather">Weather</label>
+                <div class="select-wrap">
+                  <select id="weather" name="weather">
+                    <option value="auto" selected>Changes during the day</option>
+                    <option value="clear">Clear all day</option>
+                    <option value="rain">Rain all day</option>
+                    <option value="snow">Snow all day</option>
+                    <option value="hot">Hot all day</option>
+                  </select>
+                </div>
+              </div>
+              <div class="condition-chips" role="group" aria-label="Active conditions">
+                <label class="chip-toggle"><input name="cond_weather" type="checkbox" checked /><span>Rain &amp; snow</span></label>
+                <label class="chip-toggle"><input name="cond_heat" type="checkbox" checked /><span>Hot weather</span></label>
+                <label class="chip-toggle"><input name="cond_traffic" type="checkbox" checked /><span>Rush traffic</span></label>
+                <label class="chip-toggle"><input name="cond_construction" type="checkbox" checked /><span>Construction</span></label>
+                <label class="chip-toggle"><input name="cond_experience" type="checkbox" checked /><span>Experience</span></label>
+                <label class="chip-toggle"><input name="cond_vehicle" type="checkbox" checked /><span>Vehicle condition</span></label>
+                <label class="chip-toggle"><input name="cond_breakdown" type="checkbox" checked /><span>Breakdowns</span></label>
+                <label class="chip-toggle"><input name="cond_police" type="checkbox" checked /><span>Police stops</span></label>
+                <label class="chip-toggle"><input name="cond_pickup_delay" type="checkbox" checked /><span>Pickup delays</span></label>
+                <label class="chip-toggle"><input name="cond_fuel" type="checkbox" checked /><span>Fuel</span></label>
+                <label class="chip-toggle"><input name="cond_parking" type="checkbox" checked /><span>Parking</span></label>
+              </div>
+            </div>
           </div>
 
           <details class="panel-card advanced">
@@ -227,6 +279,8 @@
           </figure>
         </div>
 
+        <div id="conditionsPanel" class="panel-card" hidden></div>
+
         <div id="metricGrid" class="metric-grid" aria-hidden="true"></div>
         <table id="comparison" class="visually-hidden">
           <caption>End-of-day results</caption>
@@ -267,6 +321,7 @@
             <button type="button" class="filter-chip" data-filter="alt">Alt</button>
             <button type="button" class="filter-chip" data-filter="defer">Held</button>
             <button type="button" class="filter-chip" data-filter="rejected">Declined</button>
+            <button type="button" class="filter-chip" data-filter="incidents">Incidents</button>
           </div>
         </div>
 

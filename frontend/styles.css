@@ -2971,3 +2971,29 @@ body.is-focus #sidebarToggle {
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+.condition-options { margin-top: 10px; }
+.condition-options[hidden] { display: none; }
+.condition-chips { display: flex; flex-wrap: wrap; gap: 9px 5px; margin-top: 14px; }
+.weather-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.weather-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  border: 1px solid var(--border);
+  font-size: 11px;
+}
+.weather-block small { color: var(--muted); font-size: 10px; }
+.weather-block.is-snow, .weather-block.is-rain { border-color: var(--baseline); }
+.weather-block.is-hot { border-color: var(--policy); }
+.conditions-note { margin: 9px 0; font-size: 11.5px; color: var(--muted); }
+.incident-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.incident-table th { text-align: left; font-weight: 500; color: var(--ink-soft); }
+.incident-table th, .incident-table td { padding: 4px 0; border-top: 1px solid var(--rule-soft); }
+.incident-table thead th { color: var(--muted); font-size: 11px; border-top: 0; }
+.incident-table td, .incident-table thead th:not(:first-child) { text-align: right; }
+.incident-table td { font-family: var(--font-mono); font-weight: 600; }
+.oracle-banner[hidden] { display: none; }

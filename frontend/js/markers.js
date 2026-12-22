@@ -16,6 +16,9 @@ const LABEL_HALO_WIDTH = 3.2;
 const LABEL_GAP = 5;
 const LABEL_BASELINE_OFFSET = 3.5;
 
+const CONSTRUCTION_FILL = "rgba(245, 158, 11, 0.16)";
+const CONSTRUCTION_STROKE = "#f59e0b";
+
 export function snapToPixel(ctx, [x, y]) {
   const { a: pixelRatio } = ctx.getTransform();
   return [Math.round(x * pixelRatio) / pixelRatio, Math.round(y * pixelRatio) / pixelRatio];
@@ -215,8 +218,33 @@ export function drawEventRipple(ctx, { center: [x, y], progress, color, label })
   ctx.restore();
 }
 
-export function drawDeclinedBadge(ctx, { center: [x, y], palette }) {
-  const text = "✕ declined";
+export function drawConstructionZone(ctx, { center: [x, y], radius }) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, FULL_TURN);
+  ctx.fillStyle = CONSTRUCTION_FILL;
+  ctx.fill();
+  ctx.strokeStyle = CONSTRUCTION_STROKE;
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([7, 5]);
+  ctx.stroke();
+  ctx.font = PILL_FONT;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = CONSTRUCTION_STROKE;
+  ctx.fillText("🚧 Construction", x, y - radius + 14);
+  ctx.restore();
+}
+
+export function drawDeclinedBadge(ctx, { center, palette }) {
+  drawWarningBadge(ctx, { center, palette, text: "✕ declined" });
+}
+
+export function drawBreakdownBadge(ctx, { center, palette }) {
+  drawWarningBadge(ctx, { center, palette, text: "⚠ breakdown" });
+}
+
+function drawWarningBadge(ctx, { center: [x, y], palette, text }) {
   ctx.save();
   ctx.font = PILL_FONT;
   const width = ctx.measureText(text).width + 12;
