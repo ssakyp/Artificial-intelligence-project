@@ -53,7 +53,7 @@ def _add_bullets(slide, items: list[str], left=0.65, top=1.55, width=11.8, heigh
         p.space_after = Pt(10)
 
 
-def build_slides(output_path: str = "FoodRescue_Defense_Slides.pptx") -> None:
+def build_slides(output_path: str = "submission/FoodRescue_Defense_Slides.pptx") -> None:
     prs = Presentation()
     prs.slide_width = Inches(13.333)
     prs.slide_height = Inches(7.5)

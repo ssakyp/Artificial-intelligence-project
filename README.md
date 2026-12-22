@@ -6,6 +6,28 @@ We train a reinforcement learning agent to dispatch volunteer drivers for food r
 
 The number of open orders and available drivers changes all the time, but a neural network needs a fixed-size output. So the environment, a Gymnasium-compatible MDP, offers $k+1$ actions per order: send one of the $k$ closest feasible drivers, or wait.
 
+## What's where
+
+| Path | What it is |
+| --- | --- |
+| `run_demo.py` | Command-line demo: one simulated day, policy against baseline |
+| `requirements.txt` | Python packages the project needs |
+| `env/` | The simulated world: loads the FoodGo data, runs the dispatch environment, and computes the CP-SAT reference solution |
+| `baselines/` | Simple rules to compare against: random, first come first served, nearest driver |
+| `agents/` | The learning agents: tabular Q-learning and the DQN |
+| `experiments/` | Trains the agents, evaluates every policy and draws the charts |
+| `frontend/` | The web dashboard and its server |
+| `data/` | The FoodGo dataset: orders and volunteers as CSV, the original download and its Zenodo record |
+| `checkpoints/` | Trained agents, loaded by the demo and the dashboard |
+| `results/` | Evaluation tables, training curves and demo output, with charts in `results/charts/` |
+| `scripts/` | Builds the report and slides in `submission/` |
+| `submission/` | What we hand in: report, slide decks, 20-, 100- and 500-order results, source code archive and GitHub link |
+| `docs/defense/` | Speaking script for the defense |
+| `docs/proposal/` | The earlier proposal and concept presentation |
+| `docs/course/` | Syllabus and assignment instructions from the course |
+
+`submission/source_code.zip` and the CSV files in `submission/` are snapshots. They don't update when the project changes. The deck for the defense is `Learning to Dispatch Rescued Food-redesigned.pptx`; `FoodRescue_Defense_Slides.pptx` is the version built entirely by a script.
+
 ## Who wrote what
 
 | Member | Module | Files |
@@ -84,6 +106,10 @@ There is no build step and no Node.js. `server.py` serves the files below as the
 | `frontend/js/road-paths.js`, `road-routes.js` | Route geometry, and loading routes from the server |
 | `frontend/js/sidebar.js` | Results tiles and decision feed |
 | `frontend/js/delivery-chart.js` | Line chart of fresh orders delivered over the day |
+| `frontend/js/run-progress.js` | Loading card shown while a run prepares, and the choices when routes fail |
+| `frontend/js/challenge.js` | Challenge mode: a short quiz on what you would do with an order, compared with what the policy did |
+| `frontend/js/lab-modal.js` | AI Lab window: compares all policies, trains an agent live and shows the experiment results |
+| `frontend/js/whatif.js` | What-if controls: change the conditions of a decision and see whether the policy changes its mind |
 | `frontend/js/scenario-link.js` | Reads scenario settings from the page address and builds shareable links |
 | `frontend/js/palette.js`, `format.js`, `dom.js` | Map colors, number and time formatting, a DOM helper |
 
@@ -110,6 +136,16 @@ python -m experiments.train
 python -m experiments.evaluate
 python -m experiments.plots
 ```
+
+## Rebuild the report and slides
+
+These overwrite the files in `submission/` using the current `results/`.
+
+| Command | Updates |
+| --- | --- |
+| `python -m scripts.generate_report` | `SakypP1.pdf` |
+| `python -m scripts.generate_slides` | `FoodRescue_Defense_Slides.pptx` |
+| `python -m scripts.fix_redesigned_slides` | `Learning to Dispatch Rescued Food-redesigned.pptx`, edited in place |
 
 ## Build a standalone executable
 

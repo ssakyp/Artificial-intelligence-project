@@ -55,7 +55,7 @@ def _styled_table(data: list[list[str]], col_widths: list[float] | None = None) 
     return tbl
 
 
-def build_report(output_path: str = "SakypP1.pdf") -> None:
+def build_report(output_path: str = "submission/SakypP1.pdf") -> None:
     doc = SimpleDocTemplate(
         output_path,
         pagesize=LETTER,

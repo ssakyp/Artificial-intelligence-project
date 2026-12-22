@@ -15,7 +15,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -1188,11 +1187,6 @@ def patch_presentation(pptx_path: str) -> None:
     prs.save(pptx_path)
     print(f"Successfully updated {pptx_path} ({total_slides} slides)")
 
-    sub_copy = os.path.join("submission", os.path.basename(pptx_path))
-    if os.path.isdir("submission"):
-        shutil.copy2(pptx_path, sub_copy)
-        print(f"Synced updated copy to {sub_copy}")
-
 
 if __name__ == "__main__":
-    patch_presentation("Learning to Dispatch Rescued Food-redesigned.pptx")
+    patch_presentation("submission/Learning to Dispatch Rescued Food-redesigned.pptx")
