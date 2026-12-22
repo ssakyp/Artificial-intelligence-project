@@ -12,7 +12,7 @@ The number of open orders and available drivers changes all the time, but a neur
 | --- | --- |
 | `run_demo.py` | Command-line demo: one simulated day, policy against baseline |
 | `requirements.txt` | Python packages the project needs |
-| `env/` | The simulated world: loads the FoodGo data, runs the dispatch environment, and computes the CP-SAT reference solution |
+| `env/` | The simulated world: loads the FoodGo data, runs the dispatch environment, computes the CP-SAT reference solution, and simulates delivery conditions such as weather and breakdowns |
 | `baselines/` | Simple rules to compare against: random, first come first served, nearest driver |
 | `agents/` | The learning agents: tabular Q-learning and the DQN |
 | `experiments/` | Trains the agents, evaluates every policy and draws the charts |
@@ -20,6 +20,7 @@ The number of open orders and available drivers changes all the time, but a neur
 | `data/` | The FoodGo dataset: orders and volunteers as CSV, the original download and its Zenodo record |
 | `checkpoints/` | Trained agents, loaded by the demo and the dashboard |
 | `results/` | Evaluation tables, training curves and demo output, with charts in `results/charts/` |
+| `tests/` | Checks for the delivery conditions, the server and the saved results |
 | `scripts/` | Builds the report and slides in `submission/` |
 | `submission/` | What we hand in: report, slide decks, 20-, 100- and 500-order results, source code archive and GitHub link |
 | `docs/defense/` | Speaking script for the defense |
@@ -61,7 +62,7 @@ Open http://127.0.0.1:8080. To use another port, set the `PORT` environment vari
 
 The page plays one simulated day, 08:00 to 18:00, twice side by side: once with the policy you pick and once with the nearest-driver baseline, on the same orders and drivers.
 
-In the sidebar you choose the policy, how many orders and drivers to simulate, and the demand pattern. Top-k, the chance that a driver declines, the penalty for spoiled fresh food and the random seed are under *Advanced settings*. When a run finishes, a table compares the policy's end-of-day numbers with the baseline. Below it, a feed lists what the policy decided for each order; select an entry to find that order on both maps.
+In the sidebar you choose the policy, how many orders and drivers to simulate, the demand pattern and the delivery conditions. Top-k, the chance that a driver declines, the penalty for spoiled fresh food and the random seed are under *Advanced settings*. When a run finishes, a table compares the policy's end-of-day numbers with the baseline. Below it, a feed lists what the policy decided for each order; select an entry to find that order on both maps.
 
 | On the map | Meaning |
 | --- | --- |
@@ -72,6 +73,8 @@ In the sidebar you choose the policy, how many orders and drivers to simulate, a
 | Purple clock on an order | The policy is holding the order back for now |
 | Green check | Delivered |
 | Red cross | Spoiled |
+| Dashed amber circle | Active construction zone |
+| Red *breakdown* label | Driver waiting for a repair |
 
 The address bar always holds the settings of the run on screen, so a bookmark or a copied address reopens the same scenario. **Copy link** also adds the current time (for example `&at=12:40`), and opening that link pauses at that moment. Links point at your own server (`127.0.0.1`), so whoever opens one needs the project running on their machine.
 
@@ -80,6 +83,28 @@ The chart under the results counts fresh orders delivered through the day for bo
 The first run needs internet access; after that the page works offline. The browser only talks to `server.py`. The server fetches map tiles from OpenStreetMap and road routes from the public OSRM service, and keeps both under `.cache/` (`tiles/` and `road_routes.json`). The Barlow fonts ship with the repo in `frontend/fonts/`. The first time a scenario runs, its routes take a while to download (about half a minute for 100 orders), and a card over the maps shows the two steps of a run, simulating the day and then loading road routes with a progress bar, until every trip follows real roads. After that the scenario loads from the cache almost at once. If the routes can't be loaded, the loader says whether the server or the routing service is unreachable and offers **Try again**, which resumes where the download stopped, or **Play with straight lines**.
 
 To prepare for an offline demo, open the page once on the machine you'll present from, with the window at the size you'll use, and run the scenarios you plan to show. Map tiles are cached per zoom level, and the zoom depends on how large the maps are on screen.
+
+### Delivery conditions
+
+**Ideal** is the original simulator: constant speed and no incidents. **Realistic** turns on eleven conditions, and each has its own switch in the sidebar. The results then also show the day's weather and an incident count for both policies, and the decision feed lists each incident.
+
+| Condition | Effect |
+| --- | --- |
+| Rain and snow | Trips 15% or 35% slower, higher breakdown risk |
+| Hot weather | Fresh orders arriving in the heat have 25% less slack before they spoil |
+| Rush-hour traffic | Trips starting 10:45-12:15 or 14:00-15:30 are 25% slower |
+| Construction | Three zones with active hours: 8 extra minutes and higher breakdown risk |
+| Driver experience | 2-10 years; experienced drivers lose less time in bad weather and have fewer breakdowns and police stops |
+| Vehicle condition | Good, worn or poor: 1%, 4% or 10% base breakdown chance per trip |
+| Breakdowns | The driver is out for 60 minutes and the order needs another driver |
+| Police stops | 5% chance per trip of a 5-15 minute delay |
+| Pickup delays | 15% chance that the food isn't ready, 5-15 minutes |
+| Fuel | A driver who runs low spends 10 minutes refuelling |
+| Parking | 2-8 minutes at each stop, longest downtown at rush hour |
+
+These numbers are our assumptions, because FoodGo has no data on them. They are constants at the top of `env/conditions.py`. The same seed gives every policy the same weather, zones, drivers and vehicles. Policies see current conditions and breakdown risk, but never future incidents.
+
+In realistic mode, *Pair-Scoring DQN* is the model retrained on these conditions, and *DQN (trained on ideal)* is the original one. CP-SAT runs in ideal mode only.
 
 ### How the frontend is organized
 
@@ -110,6 +135,7 @@ There is no build step and no Node.js. `server.py` serves the files below as the
 | `frontend/js/challenge.js` | Challenge mode: a short quiz on what you would do with an order, compared with what the policy did |
 | `frontend/js/lab-modal.js` | AI Lab window: compares all policies, trains an agent live and shows the experiment results |
 | `frontend/js/whatif.js` | What-if controls: change the conditions of a decision and see whether the policy changes its mind |
+| `frontend/js/conditions.js` | Delivery condition settings, weather, construction zones and incident texts |
 | `frontend/js/scenario-link.js` | Reads scenario settings from the page address and builds shareable links |
 | `frontend/js/palette.js`, `format.js`, `dom.js` | Map colors, number and time formatting, a DOM helper |
 
@@ -119,6 +145,12 @@ This runs one simulated day with a pre-trained policy and with the nearest-drive
 
 ```bash
 python run_demo.py --policy dqn --orders 100 --drivers 20 --k 5 --fresh-penalty -15.0 --reject-prob 0.1 --seed 42
+```
+
+For realistic conditions add `--mode realistic`. `--weather snow` fixes the weather for the day, `--without parking fuel` turns conditions off, and `--only weather breakdown` keeps just the ones you name:
+
+```bash
+python run_demo.py --policy dqn --mode realistic --weather snow --seed 42
 ```
 
 To train from scratch instead of loading the checkpoint, add `--train-episodes`:
@@ -137,6 +169,26 @@ python -m experiments.evaluate
 python -m experiments.plots
 ```
 
+The experiments under realistic conditions run separately and leave the results above untouched:
+
+```bash
+python -m experiments.realistic train
+python -m experiments.realistic evaluate
+python -m experiments.realistic effects
+python -m experiments.realistic_plots
+```
+
+`train` makes the retrained model and the hidden-inputs one, both on 100 orders. The retrained model is used for every size: on validation days it did better on 500 orders than a version trained further on 500. `evaluate` compares Nearest Driver, the original DQN and the retrained DQN in both modes. `effects` turns off one condition at a time, and also tests a DQN trained the same way with the condition inputs hidden.
+
+CP-SAT is an offline reference, not a strict upper bound: it measures every pickup from the driver's starting point instead of the previous drop-off.
+
+## Run the tests
+
+```bash
+pip install pytest
+python -m pytest tests
+```
+
 ## Rebuild the report and slides
 
 These overwrite the files in `submission/` using the current `results/`.
@@ -145,7 +197,8 @@ These overwrite the files in `submission/` using the current `results/`.
 | --- | --- |
 | `python -m scripts.generate_report` | `SakypP1.pdf` |
 | `python -m scripts.generate_slides` | `FoodRescue_Defense_Slides.pptx` |
-| `python -m scripts.fix_redesigned_slides` | `Learning to Dispatch Rescued Food-redesigned.pptx`, edited in place |
+| `python -m scripts.fix_redesigned_slides` | `Learning to Dispatch Rescued Food-redesigned.pptx`, edited in place. Expects the 15-slide version, so don't run it after the next command |
+| `python -m scripts.add_realistic_slides` | Adds or refreshes the two slides on realistic conditions in the same deck |
 
 ## Build a standalone executable
 

@@ -1,9 +1,9 @@
-# Final Defense Speaking Script (15 Slides · ~13–15 Minutes)
+# Final Defense Speaking Script (17 Slides · ~15–17 Minutes)
 
 **Order of Speakers:**
 1. **Nurkin Aidar** — Slides 1–5 (~4 min)
 2. **Zhashkeyev Aikhan** — Slides 6–9 (~4 min)
-3. **Sultan Sakyp** — Slides 10–15 + Live Interactive Demo (~5.5 min)
+3. **Sultan Sakyp** — Slides 10–17 + Live Interactive Demo (~7.5 min)
 
 ---
 
@@ -30,7 +30,7 @@
 ### Slide 5 · Comparative Literature Review
 > "We compare four streams of work:
 > - **Classical heuristics** (FCFS, Nearest Driver) run in real time, $O(N)$, but fail during rush-hour spikes.
-> - **Offline optimization** (Rubinstein 2020, CP-SAT) gives the theoretical upper bound, but needs full future knowledge—so it can't run live.
+> - **Offline optimization** (Rubinstein 2020, CP-SAT) gives a strong offline reference, but needs full future knowledge—so it can't run live.
 > - **Volunteer AI** (Shi et al. 2020; RescueLens 2025) highlights volunteer unreliability, motivating our 10% rejection model.
 > - **RL Foundations** (Watkins & Dayan 1992; Mnih et al. 2015) give us Q-Learning and DQN, which we adapt with $k+1$ pair-scoring to handle changing fleet sizes. Now Aikhan will explain our method and main results."
 
@@ -55,13 +55,13 @@
 
 ### Slide 9 · 30-Seed Benchmark (100 Orders)
 > "Here are the 30-seed results across all 5 proposal metrics on 100 orders:
-> - Offline **CP-SAT** is the upper bound at **96.16%** fresh on-time.
+> - Offline **CP-SAT** is our reference with full future knowledge, at **96.16%** fresh on-time.
 > - **Pair-Scoring DQN** reaches **87.19%** fresh on-time, beating **Nearest Driver** (**50.99%**) by **+36.2 percentage points**.
 > - DQN also delivers faster (**61.5** vs. **64.1 minutes**) and drives fewer kilometers per unit (**9.87** vs. **10.44 km**). Now Sultan will break down regimes, ablations, learned behavior, critique, and the live demo."
 
 ---
 
-## Part 3: Sultan Sakyp (Slides 10–15)
+## Part 3: Sultan Sakyp (Slides 10–17)
 
 ### Slide 10 · Quiet vs. Busy Hour Regimes
 > "Thanks, Aikhan. Splitting the 100-order day by congestion shows *why* RL helps:
@@ -77,20 +77,33 @@
 > - On the left, during the lunch (`11:30`) and afternoon (`14:45`) arrival spikes, Nearest Driver's cumulative fresh spoilage shoots up to **~8.6 orders/day**, whereas DQN stays flat around **~2.3**.
 > - On the right, without any hard-coded priority rules, DQN learned to **defer 76% of shelf-stable orders** during busy hours while dispatching **64% of fresh orders immediately**—effectively reserving fleet capacity for perishable food."
 
-### Slide 13 · Critical Reflection (Flaws & Limitations)
+### Slide 13 · Ideal vs. Realistic Conditions
+> "So far every trip ran in ideal conditions. We then added **11 real-world conditions**: rain and snow, heat, traffic, construction, driver experience, vehicle condition, breakdowns, police stops, pickup delays, fuel and parking.
+> - Every policy gets worse. On 100 orders, Nearest Driver falls from **51.0%** to **17.6%** of fresh orders on time, and our original DQN from **87.2%** to **38.0%**.
+> - We gave the DQN the current weather, traffic, breakdown risk, driver experience and fuel level, and retrained it. It reaches **48.3%**, about **10 points** more than the original.
+> - To check that the new inputs are the reason, we trained the same way but hid the conditions. That model gets only **39.5%**, so seeing the conditions is what helps.
+> - The cost is more total waste, **106.3** vs. **96.5** units for Nearest, because it holds back more shelf-stable orders."
+
+### Slide 14 · Which Conditions Matter Most
+> "We turned the conditions off one at a time.
+> - **Parking** costs the most: without it the DQN saves **59.1%** instead of **48.3%**, because it adds minutes to every trip.
+> - Bad weather comes next. Breakdowns and police stops are dramatic but rare, and for most conditions the effect on the DQN is too small to separate from chance."
+
+### Slide 15 · Critical Reflection (Flaws & Limitations)
 > "To be transparent about limitations:
 > 1. **Fresh vs. Non-Fresh Trade-Off:** Deferring non-fresh orders rescues `+36.2%` more fresh food on 100 orders, but slightly increases non-fresh waste (`32.03` vs. `30.90` units).
 > 2. **Coarse Tabular State Space:** On 20 orders, 192-state Q-Learning rescues `85.81%` fresh food but wastes `8.57` vs. `5.50` total units.
 > 3. **Multi-Stop Batching Gap:** Single-order dispatch still trails CP-SAT (`87.19%` vs. `96.16%`) because CP-SAT schedules across known future arrivals.
-> 4. **Simulator Assumptions:** Synthetic rush spikes and uniform 10% rejections simplify real volunteer behavior."
+> 4. **Simulator Assumptions:** The delays and probabilities of our 11 conditions are our own estimates, not Pittsburgh data, and rejections are a uniform 10%."
 
-### Slide 14 · Ethics & Safety (LO7)
+### Slide 16 · Ethics & Safety (LO7)
 > "For real-world deployment, distance penalties (`-0.05/km`) risk **starving distant shelters**, and learned policies can **burn out reliable volunteers**. We recommend neighborhood quotas, driver dispatch caps, and human-in-the-loop oversight.
 > Better yet, we actually **implemented and verified** the driver dispatch cap live: capping drivers at **≤5 trips/day** cuts Gini workload inequality from **`0.30` to `0.25`** and reduces total waste (`59 → 52` units) with **zero drop in fresh food rescued (`82.3%`)**."
 
-### Slide 15 · Live Code & Interactive Command Center Demo
-> "Finally, here is our live demo—both the reproducible CLI (`run_demo.py`, running in under 2 seconds) and our **FoodRescue AI Command Center** (`http://127.0.0.1:8080`), where we can show four things right now:
+### Slide 17 · Live Code & Interactive Command Center Demo
+> "Finally, here is our live demo—both the reproducible CLI (`run_demo.py`, running in under 2 seconds) and our **FoodRescue AI Command Center** (`http://127.0.0.1:8080`), where we can show five things right now:
 > 1. **Split-Screen Pittsburgh Map** with real OSRM roads and live `82.3% vs 47.1%` scoreboard.
 > 2. **Beat-the-AI Quiz (`C`)** — Professor, before we reveal the Q-values, would you dispatch or hold a rush-hour box?
 > 3. **Counterfactual What-If XAI** — click an order and flip `Non-fresh → Fresh` live on PyTorch to watch DQN instantly reverse its decision on the map.
-> 4. **AI Lab (`L`)** — benchmark all 7 models + CP-SAT on any parameters you choose in 2 seconds, or **Train Live** a brand-new DQN from scratch in 4 seconds and deploy it straight onto the Pittsburgh map!"
+> 4. **AI Lab (`L`)** — benchmark all 7 models + CP-SAT on any parameters you choose in 2 seconds, or **Train Live** a brand-new DQN from scratch in 4 seconds and deploy it straight onto the Pittsburgh map!
+> 5. **Realistic Conditions** — in Setup, pick *Realistic Day* or *Snowstorm*, or switch any of the 11 conditions on or off. Professor, which one should we change?"

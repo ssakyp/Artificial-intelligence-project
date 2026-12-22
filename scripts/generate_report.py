@@ -55,6 +55,53 @@ def _styled_table(data: list[list[str]], col_widths: list[float] | None = None) 
     return tbl
 
 
+def _add_realistic_section(story: list, *, h2: ParagraphStyle, body: ParagraphStyle) -> None:
+    summary = pd.read_csv("results/summary_realistic.csv")
+    effects = pd.read_csv("results/summary_condition_off.csv", keep_default_na=False)
+    retrained = effects[effects["policy"] == "Retrained DQN"].set_index("disabled")["fresh_on_time_pct_mean"]
+    hidden_inputs = pd.read_csv("results/summary_hidden_inputs.csv").set_index("policy")
+    hidden = hidden_inputs.loc["Retrained DQN, conditions hidden", "fresh_on_time_pct_mean"]
+    table_rows = [["Orders", "Conditions", "Policy", "Fresh On-Time %", "Wasted Units", "Breakdowns", "Late"]]
+    for row in summary.to_dict("records"):
+        table_rows.append(
+            [
+                str(row["n_orders"]),
+                str(row["mode"]).capitalize(),
+                str(row["policy"]),
+                f"{row['fresh_on_time_pct_mean']:.2f} ± {row['fresh_on_time_pct_std']:.2f}",
+                f"{row['food_wasted_units_mean']:.2f} ± {row['food_wasted_units_std']:.2f}",
+                f"{row['breakdowns_mean']:.1f}",
+                f"{row['late_deliveries_mean']:.1f}",
+            ]
+        )
+    story.append(Paragraph("6.3 Realistic Delivery Conditions", h2))
+    story.append(
+        Paragraph(
+            "The results above assume constant speed and no incidents. We added eleven conditions: rain and snow, hot weather, "
+            "rush-hour traffic, construction zones, driver experience (2-10 years), vehicle condition, breakdowns, police stops, "
+            "pickup delays, fuel and parking. Their delays and probabilities are our assumptions, because FoodGo has no data on them. "
+            "The retrained DQN also sees expected trip time, breakdown risk, driver experience, fuel, weather and traffic. "
+            "All policies face the same day for each of the 30 seeds.",
+            body,
+        )
+    )
+    story.append(_styled_table(table_rows, [0.55 * inch, 0.85 * inch, 1.2 * inch, 1.35 * inch, 1.35 * inch, 0.9 * inch, 0.6 * inch]))
+    story.append(Spacer(1, 6))
+    story.append(Image("results/charts/ideal_vs_realistic.png", width=6.3 * inch, height=2.65 * inch))
+    story.append(Image("results/charts/condition_effects.png", width=6.3 * inch, height=2.9 * inch))
+    story.append(
+        Paragraph(
+            f"Turning off one condition at a time shows that parking costs the retrained DQN the most: without it, fresh on-time "
+            f"rises from {retrained['']:.1f}% to {retrained['parking']:.1f}%, because parking adds minutes to every trip. "
+            f"With the same training but the condition inputs hidden, the DQN reaches only {hidden:.1f}%, so seeing the conditions "
+            "explains the gain. For most other conditions the 95% interval includes zero. The retrained DQN gains fresh deliveries on 100 orders by "
+            "holding back more shelf-stable orders, which raises total waste. CP-SAT is not reported here. It is also an offline "
+            "reference rather than a strict upper bound, since it measures pickups from each driver's starting point.",
+            body,
+        )
+    )
+
+
 def build_report(output_path: str = "submission/SakypP1.pdf") -> None:
     doc = SimpleDocTemplate(
         output_path,
@@ -148,7 +195,7 @@ def build_report(output_path: str = "submission/SakypP1.pdf") -> None:
     lit_data = [
         ["Method / Work", "Lookahead?", "Real-Time?", "Key Strength & Limitation"],
         ["FCFS / Nearest Driver", "No", "Yes", "O(N) fast, zero training; fails during rush-hour congestion bursts."],
-        ["FoodGo Offline MILP/CP-SAT\n(Rubinstein 2020)", "Yes (Full)", "No", "Theoretical upper bound; requires full future knowledge of all arrivals."],
+        ["FoodGo Offline MILP/CP-SAT\n(Rubinstein 2020)", "Yes (Full)", "No", "Strong offline reference; requires full future knowledge of all arrivals."],
         ["Volunteer Dispatch AI\n(Shi et al. AAAI 2020)", "Yes", "Yes", "Models volunteer reliability; assumes structured historical demand."],
         ["RescueLens\n(Raman et al. 2025)", "Contextual", "Yes", "LLM triage on volunteer feedback; focuses on text, not routing."],
         ["Q-Learning & DQN\n(Watkins 1992; Mnih 2015)", "Yes (Learned)", "Yes", "Learns long-term value; variable fleet solved via k+1 pair-scoring."],
@@ -243,7 +290,9 @@ def build_report(output_path: str = "submission/SakypP1.pdf") -> None:
         )
     )
 
-    story.append(Paragraph("6.3 Ethical, Fairness & Safety Considerations (LO7)", h2))
+    _add_realistic_section(story, h2=h2, body=body)
+
+    story.append(Paragraph("6.4 Ethical, Fairness & Safety Considerations (LO7)", h2))
     story.append(
         Paragraph(
             "Deploying automated dispatch in volunteer networks introduces fairness risks: (a) <b>Algorithmic starvation of distant shelters</b> "
