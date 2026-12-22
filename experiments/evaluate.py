@@ -15,6 +15,7 @@ import pandas as pd
 from agents.dqn import DQNAgent
 from agents.q_learning import TabularQLearningAgent
 from baselines.heuristics import get_baseline_policy
+from env.conditions import ConditionSettings
 from env.cpsat_oracle import solve_cpsat_oracle
 from env.food_rescue_env import FoodRescueEnv
 
@@ -32,6 +33,7 @@ def run_policy_episode(
     reject_prob: float = 0.10,
     fresh_penalty: float = -15.0,
     include_freshness_feature: bool = True,
+    conditions: ConditionSettings | None = None,
 ) -> Dict[str, float]:
     env = FoodRescueEnv(
         n_orders=n_orders,
@@ -42,6 +44,7 @@ def run_policy_episode(
         regime=regime,
         seed=seed,
         include_freshness_feature=include_freshness_feature,
+        conditions=conditions,
     )
     obs, _ = env.reset(seed=seed)
     done = False

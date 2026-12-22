@@ -16,6 +16,7 @@ import numpy as np
 
 from agents.dqn import DQNAgent
 from agents.q_learning import TabularQLearningAgent
+from env.conditions import ConditionSettings
 from env.food_rescue_env import FoodRescueEnv
 
 
@@ -31,6 +32,7 @@ def _validate_agent(
     fresh_penalty: float,
     include_freshness_feature: bool,
     regime: str,
+    conditions: Optional[ConditionSettings] = None,
 ) -> tuple[float, float, float]:
     """Evaluate greedy policy on held-out validation seeds."""
     env = FoodRescueEnv(
@@ -41,6 +43,7 @@ def _validate_agent(
         include_freshness_feature=include_freshness_feature,
         regime=regime,
         seed=seeds[0],
+        conditions=conditions,
     )
     rewards, fresh_pcts, wasted = [], [], []
     for s in seeds:
@@ -130,6 +133,12 @@ def train_dqn(
     save_path: str = "checkpoints/dqn_100.pt",
     warm_start_path: Optional[str] = None,
     seed: int = 42,
+    conditions: Optional[ConditionSettings] = None,
+    learning_rate: float = 1.5e-3,
+    gamma: float = 0.96,
+    training_days: int = 80,
+    validation_seeds: Optional[List[int]] = None,
+    include_condition_features: bool = True,
 ) -> Dict[str, List[float]]:
     """Train Pair-Scoring DQN on 100- or 500-order scenarios with validation selection."""
     env = FoodRescueEnv(
@@ -140,16 +149,27 @@ def train_dqn(
         include_freshness_feature=include_freshness_feature,
         regime=regime,
         seed=seed,
+        conditions=conditions,
+        include_condition_features=include_condition_features,
     )
     init_eps = 0.25 if warm_start_path else 1.0
     eps_decay = 0.96 if warm_start_path else 0.98
-    agent = DQNAgent(k=k, epsilon=init_eps, epsilon_decay=eps_decay, seed=seed)
+    agent = DQNAgent(
+        k=k,
+        pair_feat_dim=env.pair_feat_dim,
+        global_feat_dim=env.global_feat_dim,
+        epsilon=init_eps,
+        epsilon_decay=eps_decay,
+        lr=learning_rate,
+        gamma=gamma,
+        seed=seed,
+    )
     if warm_start_path:
         agent.load_weights_from(warm_start_path)
 
     rewards_hist: List[float] = []
     fresh_hist: List[float] = []
-    val_seeds = VAL_SEEDS[:5] if n_orders >= 300 else VAL_SEEDS
+    val_seeds = validation_seeds or (VAL_SEEDS[:5] if n_orders >= 300 else VAL_SEEDS)
     val_start = 19 if warm_start_path else 89
     val_every = 20 if warm_start_path else 30
 
@@ -158,7 +178,7 @@ def train_dqn(
 
     t0 = time.time()
     for ep in range(episodes):
-        ep_seed = seed + (ep % 80)
+        ep_seed = seed + (ep % training_days)
         obs, _ = env.reset(seed=ep_seed)
         done = False
         ep_reward = 0.0
@@ -177,7 +197,7 @@ def train_dqn(
 
         if ep >= val_start and (ep + 1) % val_every == 0:
             val_r, val_f, val_w = _validate_agent(
-                agent, val_seeds, n_orders, n_drivers, k, fresh_penalty, include_freshness_feature, regime
+                agent, val_seeds, n_orders, n_drivers, k, fresh_penalty, include_freshness_feature, regime, conditions
             )
             if val_r > best_score:
                 best_score = val_r

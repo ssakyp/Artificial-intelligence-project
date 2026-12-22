@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import time
+from dataclasses import replace
 from typing import Dict
 
 import matplotlib
@@ -20,6 +21,7 @@ import matplotlib.pyplot as plt
 from agents.dqn import DQNAgent
 from agents.q_learning import TabularQLearningAgent
 from baselines.heuristics import get_baseline_policy
+from env.conditions import ConditionSettings, Weather
 from env.cpsat_oracle import solve_cpsat_oracle
 from env.data_loader import resource_path
 from env.food_rescue_env import FoodRescueEnv
@@ -34,6 +36,7 @@ def _run_episode(
     reject_prob: float,
     regime: str,
     seed: int,
+    conditions: ConditionSettings | None = None,
 ) -> tuple[Dict[str, float], float]:
     env = FoodRescueEnv(
         n_orders=orders,
@@ -43,6 +46,7 @@ def _run_episode(
         reject_prob=reject_prob,
         regime=regime,
         seed=seed,
+        conditions=conditions,
     )
     obs, _ = env.reset(seed=seed)
     done = False
@@ -57,7 +61,15 @@ def _run_episode(
     return metrics, total_reward
 
 
-def _load_or_train_rl(args: argparse.Namespace):
+def _read_conditions(args: argparse.Namespace) -> ConditionSettings | None:
+    if args.mode == "ideal":
+        return None
+    enabled = set(args.only or ConditionSettings.names()) - set(args.without)
+    forced_weather = Weather(args.weather) if args.weather != "auto" else None
+    return replace(ConditionSettings.only(*enabled), forced_weather=forced_weather)
+
+
+def _load_or_train_rl(args: argparse.Namespace, conditions: ConditionSettings | None):
     if args.policy == "q_learning":
         ckpt = resource_path(os.path.join("checkpoints", "q_table_20.pkl"))
         if args.train_episodes > 0 or not os.path.exists(ckpt):
@@ -71,6 +83,7 @@ def _load_or_train_rl(args: argparse.Namespace):
                 reject_prob=args.reject_prob,
                 regime=args.regime,
                 seed=args.seed,
+                conditions=conditions,
             )
             for ep in range(max(20, args.train_episodes)):
                 obs, _ = env.reset(seed=args.seed + ep)
@@ -87,12 +100,12 @@ def _load_or_train_rl(args: argparse.Namespace):
         return TabularQLearningAgent.load(ckpt)
 
     if args.policy == "dqn":
-        ckpt_name = "dqn_500.pt" if args.orders >= 300 else "dqn_100.pt"
+        original_name = "dqn_500.pt" if args.orders >= 300 else "dqn_100.pt"
+        ckpt_name = original_name if conditions is None else "dqn_realistic.pt"
         ckpt = resource_path(os.path.join("checkpoints", ckpt_name))
         if args.train_episodes > 0 or not os.path.exists(ckpt):
             n_eps = max(10, args.train_episodes)
             print(f"[Live Training] Pair-Scoring DQN for {n_eps} episodes...")
-            agent = DQNAgent(k=args.k, seed=args.seed)
             env = FoodRescueEnv(
                 n_orders=args.orders,
                 n_drivers=args.drivers,
@@ -100,6 +113,13 @@ def _load_or_train_rl(args: argparse.Namespace):
                 fresh_penalty=args.fresh_penalty,
                 reject_prob=args.reject_prob,
                 regime=args.regime,
+                seed=args.seed,
+                conditions=conditions,
+            )
+            agent = DQNAgent(
+                k=args.k,
+                pair_feat_dim=env.pair_feat_dim,
+                global_feat_dim=env.global_feat_dim,
                 seed=args.seed,
             )
             for ep in range(n_eps):
@@ -145,9 +165,29 @@ def main() -> None:
         help="Optional live training episodes (0 = load pre-trained checkpoint).",
     )
     parser.add_argument(
-        "--with-cpsat", action="store_true", help="Also run Google OR-Tools CP-SAT upper-bound oracle."
+        "--with-cpsat", action="store_true", help="Also run the Google OR-Tools CP-SAT offline reference (ideal mode only)."
+    )
+    parser.add_argument(
+        "--mode", choices=["ideal", "realistic"], default="ideal", help="Delivery conditions to simulate."
+    )
+    parser.add_argument(
+        "--weather",
+        choices=["auto", *(weather.value for weather in Weather)],
+        default="auto",
+        help="Weather for the whole day in realistic mode (auto = changes during the day).",
+    )
+    parser.add_argument(
+        "--only", nargs="+", choices=ConditionSettings.names(), help="Keep only these realistic conditions."
+    )
+    parser.add_argument(
+        "--without",
+        nargs="+",
+        choices=ConditionSettings.names(),
+        default=[],
+        help="Turn off these realistic conditions.",
     )
     args = parser.parse_args()
+    conditions = _read_conditions(args)
 
     t0 = time.time()
     nearest_pol = get_baseline_policy("nearest", seed=args.seed)
@@ -160,9 +200,10 @@ def main() -> None:
         args.reject_prob,
         args.regime,
         args.seed,
+        conditions,
     )
 
-    target_pol = _load_or_train_rl(args)
+    target_pol = _load_or_train_rl(args, conditions)
     target_metrics, _ = _run_episode(
         target_pol,
         args.orders,
@@ -172,6 +213,7 @@ def main() -> None:
         args.reject_prob,
         args.regime,
         args.seed,
+        conditions,
     )
 
     rows = [
@@ -179,7 +221,7 @@ def main() -> None:
         (f"{args.policy.upper()} (Selected)", target_metrics),
     ]
 
-    if args.with_cpsat or args.orders <= 30:
+    if conditions is None and (args.with_cpsat or args.orders <= 30):
         oracle_metrics = solve_cpsat_oracle(
             n_orders=args.orders,
             n_drivers=args.drivers,
@@ -194,7 +236,7 @@ def main() -> None:
     print(
         f" FOOD RESCUE DISPATCH DEMO | orders={args.orders}, drivers={args.drivers}, "
         f"k={args.k}, fresh_pen={args.fresh_penalty}, reject_p={args.reject_prob}, "
-        f"regime={args.regime}, seed={args.seed}"
+        f"regime={args.regime}, mode={args.mode}, seed={args.seed}"
     )
     print("=" * 86)
     header = f"{'Policy':<28} | {'Fresh On-Time%':>14} | {'Wasted':>7} | {'Avg Delay':>9} | {'Km/Unit':>8} | {'Delivered%':>10}"
@@ -206,10 +248,19 @@ def main() -> None:
             f"{m['avg_delivery_time_min']:>7.1f} m | {m['km_per_unit']:>8.2f} | {m['overall_delivered_pct']:>9.1f}%"
         )
     print("=" * 86)
+    if conditions is not None:
+        print(f"Conditions: {', '.join(conditions.enabled_names())} | weather={args.weather}")
+        for label, m in rows:
+            print(
+                f"{label:<28} | breakdowns {m['breakdowns']:.0f} | late {m['late_deliveries']:.0f} | "
+                f"police {m['police_stops']:.0f} | pickup delays {m['pickup_delays']:.0f} | "
+                f"refuels {m['refuel_stops']:.0f}"
+            )
     print(f"Completed in {time.time() - t0:.2f}s")
 
     os.makedirs("results", exist_ok=True)
-    out_json = os.path.join("results", f"demo_run_seed{args.seed}.json")
+    output_suffix = "" if conditions is None else "_realistic"
+    out_json = os.path.join("results", f"demo_run{output_suffix}_seed{args.seed}.json")
     with open(out_json, "w", encoding="utf-8") as f:
         json.dump({"args": vars(args), "results": {lbl: m for lbl, m in rows}}, f, indent=2)
 
@@ -223,7 +274,7 @@ def main() -> None:
     ax.set_ylabel("Fresh Food Delivered On Time (%)")
     ax.set_title(f"Live Demo Comparison (orders={args.orders}, seed={args.seed})")
     fig.tight_layout()
-    out_png = os.path.join("results", f"demo_run_seed{args.seed}.png")
+    out_png = os.path.join("results", f"demo_run{output_suffix}_seed{args.seed}.png")
     fig.savefig(out_png, dpi=150)
     plt.close(fig)
     print(f"Saved trace log to {out_json} and plot to {out_png}")

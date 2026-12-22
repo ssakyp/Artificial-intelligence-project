@@ -114,15 +114,20 @@ class DQNAgent:
         if explore and random.random() < self.epsilon:
             return int(random.choice(valid_actions))
 
-        with torch.no_grad():
-            pf = torch.tensor(obs["pair_features"], dtype=torch.float32, device=self.device).unsqueeze(0)
-            gf = torch.tensor(obs["global_features"], dtype=torch.float32, device=self.device).unsqueeze(0)
-            q_vals = self.policy_net(pf, gf).squeeze(0).cpu().numpy()
+        q_vals = self.q_values(obs["pair_features"], obs["global_features"])
 
         masked_q = np.full(self.k + 1, -1e9, dtype=np.float32)
         for a in valid_actions:
             masked_q[a] = q_vals[a]
         return int(np.argmax(masked_q))
+
+    def q_values(self, pair_features: np.ndarray, global_features: np.ndarray) -> np.ndarray:
+        known_pairs = np.asarray(pair_features)[:, : self.pair_feat_dim]
+        known_globals = np.asarray(global_features)[: self.global_feat_dim]
+        with torch.no_grad():
+            pairs = torch.tensor(known_pairs, dtype=torch.float32, device=self.device).unsqueeze(0)
+            globals_ = torch.tensor(known_globals, dtype=torch.float32, device=self.device).unsqueeze(0)
+            return self.policy_net(pairs, globals_).squeeze(0).cpu().numpy()
 
     def store(
         self,
@@ -202,8 +207,21 @@ class DQNAgent:
     def load_weights_from(self, other_path: str) -> None:
         """Warm-start policy and target networks from an existing checkpoint."""
         ckpt = torch.load(other_path, map_location="cpu", weights_only=True)
-        self.policy_net.load_state_dict(ckpt["state_dict"])
-        self.target_net.load_state_dict(ckpt["state_dict"])
+        weights = self._widen_inputs(ckpt["state_dict"], ckpt["pair_feat_dim"], ckpt["global_feat_dim"])
+        self.policy_net.load_state_dict(weights)
+        self.target_net.load_state_dict(weights)
+
+    def _widen_inputs(
+        self, weights: Dict[str, torch.Tensor], pair_dim: int, global_dim: int
+    ) -> Dict[str, torch.Tensor]:
+        pair_input = weights["pair_net.0.weight"]
+        wait_input = weights["wait_net.0.weight"]
+        widened_pair = torch.zeros(self.hidden_dim, self.pair_feat_dim + self.global_feat_dim)
+        widened_pair[:, :pair_dim] = pair_input[:, :pair_dim]
+        widened_pair[:, self.pair_feat_dim : self.pair_feat_dim + global_dim] = pair_input[:, pair_dim:]
+        widened_wait = torch.zeros(self.hidden_dim, self.global_feat_dim)
+        widened_wait[:, :global_dim] = wait_input
+        return {**weights, "pair_net.0.weight": widened_pair, "wait_net.0.weight": widened_wait}
 
     @classmethod
     def load(cls, path: str) -> "DQNAgent":
