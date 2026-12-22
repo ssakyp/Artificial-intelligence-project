@@ -62,7 +62,7 @@ Open http://127.0.0.1:8080. To use another port, set the `PORT` environment vari
 
 The page plays one simulated day, 08:00 to 18:00, twice side by side: once with the policy you pick and once with the nearest-driver baseline, on the same orders and drivers.
 
-The page opens in the **Simple** view. It shows only fresh orders, drivers on shift and what is slowing drivers down right now. Thin lines show where each driver is going. Click a driver to highlight its route on both maps and see how many minutes each condition adds to the trip. Press `V` or use the switch at the top for the **Detailed** view, which adds every order and route, the *Why AI* tab, Tour, Quiz and AI Lab. The rest of this section describes the Detailed view.
+The page opens in the **Simple** view. It shows only fresh orders, drivers on shift and what is slowing drivers down right now. Thin lines show where each driver is going. Click a driver to highlight its route on both maps and see how many minutes each condition adds to the trip. Under *Setup* you choose the method for each map and the conditions. Press `V` or use the switch at the top for the **Detailed** view, which adds every order and route, the *Why AI* tab, Tour, Quiz and AI Lab. The rest of this section describes the Detailed view.
 
 In the sidebar you choose the policy, how many orders and drivers to simulate, the demand pattern and the delivery conditions. Top-k, the chance that a driver declines, the penalty for spoiled fresh food and the random seed are under *Advanced settings*. When a run finishes, a table compares the policy's end-of-day numbers with the baseline. Below it, a feed lists what the policy decided for each order; select an entry to find that order on both maps.
 
